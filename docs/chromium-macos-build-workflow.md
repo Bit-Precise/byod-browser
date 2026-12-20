@@ -92,8 +92,8 @@ python3 /Users/bytedance/projects/byod-browser/make-byod-macos-dmg.py \
   --version 160.0.8195.45
 ```
 
-- By default, `make-byod-macos-dmg.py` performs inside-out ad-hoc signing (`--codesign-identity -`) on the staged `BYOD Browser.app` without touching `src/out/Grips`, seals `byod-build-manifest.json` into `Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Resources/`, sets `CrProductDirName = BYOD Browser` (`~/Library/Application Support/BYOD Browser`), registers `grips://`, bundles `LICENSE.chromium.txt` and `LICENSE.ungoogled-chromium.txt`, and writes a `.dmg.sha256` file.
-- For Developer ID distribution signing, pass `--codesign-identity "Developer ID Application: ..." --entitlements <plist>` and subsequently run `xcrun notarytool submit` + `xcrun stapler staple`.
+- By default, `make-byod-macos-dmg.py` performs inside-out ad-hoc signing (`--codesign-identity -`) on the staged `BYOD Browser.app` without touching `src/out/Grips`, seals `byod-build-manifest.json` into `Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Resources/`, sets `CrProductDirName = BYOD Browser` (`~/Library/Application Support/BYOD Browser`), isolates Keychain storage (`BYOD Browser Safe Storage`), registers `grips://`, bundles `LICENSE.chromium.txt` and `LICENSE.ungoogled-chromium.txt`, and writes a `.dmg.sha256` file.
+- For Developer ID distribution signing + Apple Notary notarization & stapling, upload the unsigned DMG to a GitHub Release on `Bit-Precise/byod-browser` and dispatch `.github/workflows/sign-macos.yml` (which runs `build/macos-installer/sign-macos-dmg.sh` inside the `release-signing` environment).
 
 ## 5. Incremental Builds
 
@@ -117,11 +117,10 @@ python3 /Users/bytedance/projects/byod-browser/grips_build_manifest.py \
 
 ## 7. Verified Build Record (2026-12-20)
 
-- **Source tree**: `98a743c8ea00422af7c234e976506dd34c495055` (`byod/160-macos`, 257 verified BYOD file hashes on top of `c939902b6dafdbe4085a31c5703569f2efd56588`)
-- **Build fingerprint**: `d3874e7fa37c` (`out/Grips/byod-build-manifest.json`)
-- **DMG artifact**: `dist/BYOD-Browser-160.0.8195.45-macos-arm64.dmg`
-  - Size: `265,516,204` bytes (~253.2 MiB)
-  - SHA-256: `77987ebbc914f7913fe6267eb28be1d5cc430f9dc067f9714ed79ed0399f78f6`
+- **Source tree**: `5bd3e062a14641ae4e269ebc00319824ead7bedf` (`byod/160-macos`, 258 verified BYOD file hashes on top of `c939902b6dafdbe4085a31c5703569f2efd56588`)
+- **Signed & Notarized DMG artifact**: `dist/BYOD-Browser-160.0.8195.45-macos-arm64.dmg`
+  - Signer: `Developer ID Application: Bit Precise, LLC (G8Z6AQG2D6)` (`Notarized Developer ID`, stapled `.app` + `.dmg`)
+  - SHA-256: `072e65781dfd0fc41d5d35d447f54d36f26a803099d2087593912e0f74fbfc55`
 - **Verification**:
   - `net_unittests` (`NetUtilTest.ByodTunnelMarkerUsesAllowedProxyPort`, `NetUtilTest.RestrictedAbusePorts*`, `URLRequestTest.ByodGoogleService*`): 6/6 PASS
   - Isolated User-Agent check (navigation, `fetch`, `navigator.userAgent`): `BYODBrowser/160.0.8195.45` PASS

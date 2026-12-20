@@ -5,15 +5,19 @@ import importlib.util
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
+from xml.etree import ElementTree
+import zipfile
 
 
 spec = importlib.util.spec_from_file_location(
     "installer", Path(__file__).resolve().parents[1] / "make-byod-installer.py")
 installer = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(installer)
+with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1]), *sys.path]):
+    spec.loader.exec_module(installer)
 
 
 class SigningTests(unittest.TestCase):
@@ -91,6 +95,22 @@ class SigningTests(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "omit required"):
             installer.declared_runtime_files(self.out, deps)
 
+    def test_separate_renderer_must_match_manifest_and_runtime_deps(self):
+        renderer = self.out / "chrome_renderer.dll"
+        renderer.write_bytes(b"renderer")
+        with self.assertRaisesRegex(RuntimeError, "no SHA-256 for chrome_renderer.dll"):
+            installer.verify_build(self.out)
+        self.manifest["files"][renderer.name] = {"sha256": installer.sha256(renderer)}
+        (self.out / "byod-build-manifest.json").write_text(json.dumps(self.manifest))
+        installer.verify_build(self.out)
+        deps = self.root / "runtime.txt"
+        deps.write_text("\n".join(installer.REQUIRED_FILES))
+        with self.assertRaisesRegex(RuntimeError, "omit required files: chrome_renderer.dll"):
+            installer.declared_runtime_files(self.out, deps)
+        renderer.write_bytes(b"other build")
+        with self.assertRaisesRegex(RuntimeError, "manifest mismatch for chrome_renderer.dll"):
+            installer.verify_build(self.out)
+
     def test_runtime_dependencies_reject_path_escape(self):
         deps = self.root / "runtime.txt"
         for unsafe in ("../chrome.dll", "C:/other/chrome.dll", "/chrome.dll"):
@@ -136,6 +156,62 @@ class SigningTests(unittest.TestCase):
     def test_unsigned_packaging_remains_default(self):
         with patch("sys.argv", ["installer"]):
             self.assertIsNone(installer.parse_args().signing_metadata)
+
+    def test_wizard_and_uninstaller_elevation(self):
+        def compile_level(name, total):
+            with patch.object(installer, "compiler", return_value=self.root / "csc.exe"), \
+                    patch.object(installer.subprocess, "run") as run:
+                installer.compile_exe(self.root / name, self.root, "160.0.8195.45", {}, total)
+            args = run.call_args.args[0]
+            self.assertIn("/platform:x64", args)
+            manifest, = [arg.removeprefix("/win32manifest:") for arg in args
+                         if arg.startswith("/win32manifest:")]
+            level = ElementTree.parse(manifest).find(".//{*}requestedExecutionLevel")
+            self.assertEqual(level.get("uiAccess"), "false")
+            return level.get("level")
+
+        self.assertEqual(compile_level("Uninstall.exe", 0), "requireAdministrator")
+        self.assertEqual(compile_level("Setup.exe", 100), "asInvoker")
+
+    def test_wizard_packages_hashed_runtime_and_scoped_uninstaller(self):
+        version = "160.0.8195.45"
+        output = self.root / "setup.exe"
+        with patch.object(installer, "compile_exe") as compile_exe:
+            installer.add_uninstaller(self.stage, self.root, version)
+            inventory = (self.root / "InstalledFiles.txt").read_text().splitlines()
+            self.assertIn("chrome.exe", inventory)
+            self.assertIn("byod-browser.version", inventory)
+            self.assertNotIn("Uninstall.exe", inventory)
+            (self.stage / "Uninstall.exe").write_bytes(b"uninstaller")
+            installer.build_wizard(self.stage, self.root, output, version, False)
+        _, _, _, resources, size, launch = compile_exe.call_args.args
+        self.assertFalse(launch)
+        self.assertTrue(resources["Wizard.xaml"].is_file())
+        self.assertTrue(resources["Byod.ico"].is_file())
+        hashes = {line[66:]: line[:64] for line in
+                  resources["Files.sha256"].read_text().splitlines()}
+        with zipfile.ZipFile(resources["ByodPayload.zip"]) as payload:
+            self.assertCountEqual(payload.namelist(), inventory + ["Uninstall.exe"])
+            self.assertCountEqual(hashes, payload.namelist())
+            self.assertEqual(size, sum(p.file_size for p in payload.infolist()))
+            for name in payload.namelist():
+                self.assertEqual(hashes[name], installer.sha256(self.stage / name))
+                self.assertEqual(payload.read(name), (self.stage / name).read_bytes())
+
+    def test_wizard_rejects_user_profile_in_staging(self):
+        profile = self.stage / "User Data"
+        profile.mkdir()
+        (profile / "Local State").write_text("private")
+        with self.assertRaisesRegex(RuntimeError, "Unexpected installer file"):
+            installer.staged_files(self.stage)
+
+    def test_version_from_chromium_and_metadata_validation(self):
+        (self.root / "chrome").mkdir()
+        (self.root / "chrome/VERSION").write_text("MAJOR=160\nMINOR=0\nBUILD=8195\nPATCH=45\n")
+        self.assertEqual(installer.build_version(self.root, {}, None), "160.0.8195.45")
+        for invalid in ("160.0.0.1x", "160.0.90000.1", '160.0.1.0"'):
+            with self.assertRaisesRegex(RuntimeError, "four-part"):
+                installer.build_version(self.root, {}, invalid)
 
 
 if __name__ == "__main__":

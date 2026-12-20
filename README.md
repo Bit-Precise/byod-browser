@@ -2,10 +2,12 @@
 
 基于 Fork Chromium 的 BYOD 考试浏览器（Windows + macOS）。
 
-公开 fork：[`Bit-Precise/byod-browser`](https://github.com/Bit-Precise/byod-browser)。
-`byod/tools` 保存补丁、构建/签名工具及验证文档；
+当前源码基于 Windows Stable **Chromium 160.0.8195.45**。
+从官方版本构建请使用 [160 补丁和验证记录](patches/chromium-160/README.md)。
+公开 fork [`Bit-Precise/byod-browser`](https://github.com/Bit-Precise/byod-browser)
+的 `byod/tools` 保存补丁及构建工具。
 [`byod/155`](https://github.com/Bit-Precise/byod-browser/tree/byod/155)
-保存 Chromium **155.0.8059.40** 的源码分支，保留上游历史并包含当前 BYOD 改动。
+保留上一次完成签名测试的 Chromium 155.0.8059.40 源码。
 源码获取、依赖同步及快照校验见 [Chromium 源码说明](docs/chromium-source.md)。
 
 ## 目录
@@ -22,8 +24,9 @@
 
 ## 快速开始
 
-见 [Chromium 源码说明](docs/chromium-source.md) 和
-[Windows 构建流程](docs/chromium-build-workflow.md)。
+见 [Chromium 源码说明](docs/chromium-source.md)、
+[Windows 构建流程](docs/chromium-build-workflow.md) 和
+[macOS 构建与 DMG 打包流程](docs/chromium-macos-build-workflow.md)。
 
 ### Connect 登录
 
@@ -42,46 +45,87 @@ native shell，实际考试壳 UI 从 `https://exam.cs.ac.cn` 动态加载；中
 面向用户的登录入口改为 Connect，BYOD 考试身份与浏览器 profile 的 Connect
 Web 会话仍通过标准 OIDC SSO 解耦协作。
 
-BYOD 构建不要求配置 Google API key。补丁
-[`1301-disable-google-api-key-infobar.patch`](patches/1301-disable-google-api-key-infobar.patch)
-移除了启动时创建缺少 Google API key 提示条的逻辑，不影响 Connect/OIDC 登录。
-这不是对 Chromium 所有 Google 服务组件的删除；补丁不修改 GN 配置或依赖图，
-可在现有 `out\Grips` 上增量编译。
+BYOD 构建无需 Google API key。Chromium 160 的完整补丁已包含启动提示移除、
+Google 服务开关和网络请求限制。可在 [160 服务清单](patches/chromium-160/google-services-manifest.json)
+中查看受限的网络注解。Connect/OIDC 登录仍使用浏览器的正常 HTTPS 请求。
 
 ### 生成 Windows 安装包
 
-在 Chromium Windows 构建机上，先完成 canonical `out\\Grips` 构建，再运行：
+先完成 [Chromium 160 构建和验证](patches/chromium-160/README.md)。
+在 Windows 的 `src` 同级目录运行以下命令，每一步成功后再继续。示例假定工具仓库目录为 `byod-tools`。
 
 ```cmd
-python3 C:\Users\mryao\Downloads\make-byod-installer.py ^
-  --root C:\src\chromium\src ^
-  --out C:\src\chromium\src\out\Grips ^
-  --output C:\Users\mryao\Downloads\BYOD-Browser-Setup.exe ^
-  --version 152.0.7947.0
+python3 byod-tools\build\verify-chromium-source.py --root src
+python3 byod-tools\grips_build_manifest.py verify --root src --out src\out\Grips
+cd src
+gn desc out\Grips //chrome:chrome runtime_deps > out\Grips\chrome-runtime-deps.txt
+cd ..
+python3 byod-tools\make-byod-installer.py ^
+  --root src --out src\out\Grips ^
+  --runtime-deps src\out\Grips\chrome-runtime-deps.txt ^
+  --output dist\BYOD-Browser-Setup-160.0.8195.45.exe ^
+  --version 160.0.8195.45
 ```
 
 脚本会先校验 `byod-build-manifest.json` 中的 SHA-256，避免把不同构建的
-`chrome.exe`、`chrome.dll` 或 pak 文件混装进安装包。安装器是 per-user
-Windows `.exe`，安装到 `%LOCALAPPDATA%\\BYOD Browser`，创建 Start Menu/Desktop
-快捷方式，并默认打开 `grips://exam.cs.ac.cn/`。快捷方式直接使用安装目录中的
-`chrome.exe` 和 Chromium 默认 profile，确保与用户手动双击浏览器的行为一致。当前 Windows 构建机的
-IExpress 组件不可用时，脚本会自动使用 .NET Framework 自解压 fallback，
-安装过程中会显示按实际解压字节数更新的进度条，并设置 Chromium Windows 沙箱
-所需的应用包只读权限；不需要额外安装 NSIS 或其他第三方打包器。使用
-`--no-launch` 可关闭安装完成
-后的自动启动，使用 `--keep-work` 可保留临时 staging 目录排查包内容。
+`chrome.exe`、`chrome.dll`、`chrome_renderer.dll` 或 pak 文件混装进安装包。
+以上命令生成单文件中文安装向导和同名 .sha256 校验文件，默认不签名。
+打包机需要 Windows 自带的 .NET Framework 4.8、WPF 和 C# 编译器。
+请保留 `build/windows-installer/` 目录、`grips_build_manifest.py` 和项目许可文件。
+只更新向导时可复用已验证的 Chromium 输出。
+
+新版向导从启动时起发送固定的安装阶段、耗时、版本和结果，不含机器名、文件路径和原始异常。普通考试窗口默认支持故障诊断，无痕窗口关闭。生产采集范围、版本白名单、关闭开关和测试方式见[诊断说明](docs/browser-telemetry.md)。
+
+1. 欢迎页显示版本，并自动识别已安装的版本。
+2. 安装选项页显示所需空间和 `%ProgramFiles%\BYOD Browser`（通常为 `C:\Program Files\BYOD Browser`）。
+   向导为所有用户创建开始菜单入口，可选创建公共桌面快捷方式。请先保存工作，
+   点击安装后按 Windows 提示授权。取消授权会返回安装选项。
+3. 安装页按实际写入字节显示进度，在临时目录解压、逐项校验 SHA-256，
+   此阶段可取消。校验成功后只关闭目标路径中的 BYOD Browser 进程，
+   替换程序文件并创建快捷方式。替换失败时，向导会尝试恢复旧文件。
+4. 系统安装成功后，普通权限的向导清理当前用户旧版的快捷方式、已识别的程序文件和卸载记录，
+   保留个人数据和不在清单中的文件。其他 Windows 账户的旧版仍需由各自处理。
+5. 完成页可选择以当前用户身份打开 `grips://exam.cs.ac.cn/`。快捷方式直接指向
+   `chrome.exe`，沿用原来的 Chromium 用户配置。请直接双击安装包，手动以管理员身份
+   启动时会跳过单用户清理和自动启动。通过 Windows 设置的“应用 → 已安装的应用”
+   卸载时需要管理员权限，移除系统程序及公共快捷方式，每位用户的浏览器数据都会保留。
+
+打包时 `--no-launch` 隐藏完成页启动选项，`--keep-work` 保留临时目录。
+如果要复用打包命令并保留旧文件，请通过 `--work-dir` 指定一个新目录。
 
 拿到安装包后也可以直接双击 [`test-byod-installer.bat`](test-byod-installer.bat)
 做冒烟测试。它会自动寻找当前目录或 `dist\\` 下的安装器，校验同名 `.sha256`
-文件（如果存在），在临时 `%LOCALAPPDATA%` 下安装，并验证核心运行时文件和
+文件（如果存在），使用向导的 `--test-install` 参数在临时 `%LOCALAPPDATA%` 下安装，并验证核心运行时文件和
 manifest；测试目录默认保留以便排查，传入 `/cleanup /nopause` 可在命令行测试后
 自动清理且不暂停窗口。
 
 安装并实际启动浏览器则双击 [`run-byod-browser.bat`](run-byod-browser.bat)。
-它会把浏览器安装到当前用户的 `%LOCALAPPDATA%\\BYOD Browser`，使用独立的
-`User Data` profile，然后打开 `grips://exam.cs.ac.cn/`；也可以把 URL 作为
+它会从 `%ProgramFiles%\BYOD Browser` 启动程序，继续使用 BAT 专用的
+`%LOCALAPPDATA%\BYOD Browser\User Data`，然后打开 `grips://exam.cs.ac.cn/`。也可以把 URL 作为
 第一个参数传入，例如 `run-byod-browser.bat grips://login/`。这个脚本会真实
 启动浏览器，适合做 Connect 登录和考试壳联调。
+
+### 生成 macOS 安装镜像（Apple Silicon arm64）
+
+先按 [macOS 构建与 DMG 打包流程](docs/chromium-macos-build-workflow.md) 应用
+`1600-byod.patch` + `1601-macos-port.patch`，并使用
+[`build/build-chromium-160-macos.sh`](build/build-chromium-160-macos.sh) 完成 `Chromium.app` 构建和校验。
+随后在 `src` 同级目录生成 `.dmg`：
+
+```bash
+python3 byod-tools/build/verify-chromium-source.py --root src --platform macos
+python3 byod-tools/grips_build_manifest.py verify --root src --out src/out/Grips
+python3 byod-tools/make-byod-macos-dmg.py \
+  --root src --out src/out/Grips \
+  --output dist/BYOD-Browser-160.0.8195.45-macos-arm64.dmg \
+  --version 160.0.8195.45
+```
+
+`make-byod-macos-dmg.py` 会先校验 `out/Grips/byod-build-manifest.json`，在独立暂存区生成
+`BYOD Browser.app`（`CFBundleIdentifier = cn.ac.cs.byod-browser`、`CrProductDirName = BYOD Browser`、
+注册 `grips://` 协议、内置 BYOD 图标与开源许可证），由内向外执行 `codesign`（默认 ad-hoc 签名，
+传入 `--codesign-identity "Developer ID Application: ..."` 可做正式签名），并生成压缩 `.dmg` 及 `.dmg.sha256`。
+使用 [`run-byod-browser.sh`](run-byod-browser.sh) 可自动挂载 `.dmg` 安装到 `/Applications/BYOD Browser.app` 并打开考试入口。
 
 ### Azure Artifact Signing
 
@@ -96,7 +140,7 @@ set AZURE_CORE_ENABLE_BROKER_ON_WINDOWS=false
 az login --tenant <tenant-id> --use-device-code --scope https://codesigning.azure.net/.default
 ```
 
-将打包脚本及其相对路径 `build\sign-windows-artifacts.ps1` 一起复制到 Windows。
+将前述打包工具和相对路径 `build\sign-windows-artifacts.ps1` 一起复制到 Windows。
 `build\azure-signing.metadata.json` 记录本项目的 West US 2 账号和 Public Trust
 证书配置，不包含密钥。打包时在原有命令后添加以下参数（工具路径按实际安装位置填写）：
 
@@ -113,7 +157,7 @@ az login --tenant <tenant-id> --use-device-code --scope https://codesigning.azur
 `build_files` 保留原始构建哈希，`files` 记录最终打包文件哈希。
 Azure CLI 的禁用 WAM 设置在签名子进程中生效，不改变全局 Azure 配置。
 
-`build/verify-signed-installer.ps1` 可验证当前 .NET 自解压安装器的签名、时间戳、
+`build/verify-signed-installer.ps1` 可验证当前 WPF 安装向导的签名、时间戳、
 内嵌 ZIP 和 manifest，同时确认原构建及第三方签名文件未改变，不执行安装或改写
 快捷方式。启动冒烟测试应在交互式 Windows 会话中运行；这台构建机通过 SSH 的
 Session 0 启动有签名和无签名版本时，均可能遇到 `USER32.dll` 初始化失败。

@@ -1,0 +1,4 @@
+build/chromium-*-args.gn text eol=lf
+build/chromium-*-source-snapshot.json text eol=lf
+patches/chromium-160/*.patch text eol=lf whitespace=-blank-at-eol
+patches/chromium-160/*.json text eol=lf

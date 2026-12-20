@@ -1,4 +1,16 @@
-# VLESS/XHTTP validation — 2026-10-07
+# VLESS/XHTTP validation
+
+## Chromium 160.0.8195.45 on Windows, 2026-12-19
+
+The [160 patch](../patches/chromium-160/README.md) uses a shared internal
+route marker on port 443. Chromium 160 rejects the old marker on port 1
+before dispatch to the tunnel delegate. The service still supplies the real
+XHTTP address. Both HTTP/1.1 and HTTP/2 passed the isolated tests below with
+12 concurrent requests and 2,949,120 echoed bytes each. Clearing the policy
+closed all streams. The browser rejected an untrusted inner TLS certificate.
+Keep `build/wait-for-grips.mjs` beside the smoke scripts for the WebUI checks.
+
+## October 2026 validation
 
 The implemented profile is VLESS v0 TCP, `encryption=none`, empty flow, over
 XHTTP `packet-up`. It is not the complete set of Xray XHTTP modes. Source TLS

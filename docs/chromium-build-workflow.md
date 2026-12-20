@@ -1,8 +1,29 @@
 # BYOD Chromium Windows build workflow
 
-This project uses the remote Windows host `mryao@11.0.16.250` with Chromium
-at `C:\src\chromium\src` and the `out\Grips` output directory. Chromium
-commands must run through `cmd.exe`; do not use PowerShell.
+This project uses the remote Windows host `mryao@11.0.16.250`.
+For [Chromium 160](../patches/chromium-160/README.md) the dedicated checkout
+is `C:\src\byod160\src`, with its own `.gclient` in the parent directory and
+an independent `out\Grips`. Run Chromium commands through `cmd.exe`.
+
+## Chromium 160
+
+```cmd
+cd /d C:\src\byod160
+set BYOD_NINJA_JOBS=16
+byod-tools\build\build-chromium-160.cmd src prepare
+```
+
+Inspect the dry run in the backup directory printed by the script. Once
+the expected tasks have been confirmed, run the following in the same shell.
+
+```cmd
+byod-tools\build\build-chromium-160.cmd src build
+```
+
+The build checks the pinned tree, links the full `chrome` target, records the
+separate renderer DLL in the build manifest and tests the UA with a temporary
+profile. Follow [the packaging instructions](../README.md#生成-windows-安装包)
+to select runtime files from this checkout.
 
 ## Guardrails
 
@@ -17,11 +38,13 @@ commands must run through `cmd.exe`; do not use PowerShell.
    installed Chromium into `out\Grips`. Every binary must come from the same
    output directory and build configuration.
 5. Resource-only changes should build and verify `resources.pak` without
-   rebuilding `chrome.dll`. C++ changes require `ninja -C out\Grips chrome.dll`.
+   rebuilding `chrome.dll`. For C++ changes, use the `chrome` target so Ninja
+   relinks all affected binaries, including the renderer.
 6. Back up current `.ninja_log` and `.ninja_deps` before any `gn gen`; never
    restore an older backup over a newer log.
 7. Before interactive testing, verify that `chrome.exe`, `chrome.dll`,
-   `resources.pak`, `icudtl.dat`, and `v8_context_snapshot.bin` all exist in
+   `chrome_renderer.dll` (160), `resources.pak`, `icudtl.dat` and
+   `v8_context_snapshot.bin` all exist in
    `out\Grips`. The canonical build also writes
    `out\Grips\byod-build-manifest.json`; the launcher must verify its SHA-256
    entries before starting. Use a fresh profile and close all Chromium
@@ -33,7 +56,7 @@ commands must run through `cmd.exe`; do not use PowerShell.
    to delete the output directory. Re-run the exact incremental Ninja target.
 10. The destructive full-clean script is opt-in only (`ALLOW_FULL_CLEAN=YES`).
 
-## Standard commands
+## Historical Chromium 155 commands
 
 ```cmd
 cd /d C:\src\chromium\src
@@ -43,7 +66,7 @@ third_party\ninja\ninja.exe -C out\Grips -n chrome.dll
 third_party\ninja\ninja.exe -C out\Grips chrome.dll
 ```
 
-The canonical Windows build is `run-full-grips-build.cmd`. It invalidates the
+The 155 Windows build used `run-full-grips-build.cmd`. It invalidates the
 old manifest before Ninja starts and writes a new one only after `chrome`
 returns exit code zero. `start-byod-exam-test.bat` calls
 `verify-grips-build.cmd` before launching, so an old or mixed output cannot be

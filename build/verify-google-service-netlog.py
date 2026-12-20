@@ -13,6 +13,10 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 
+DEFAULT_MANIFEST = (Path(__file__).resolve().parents[1]
+                    / "patches/chromium-160/google-services-manifest.json")
+
+
 def audit(capture, manifest, required_hosts):
     constants = capture["constants"]
     event_names = {value: key for key, value in constants["logEventTypes"].items()}
@@ -101,8 +105,8 @@ def audit(capture, manifest, required_hosts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("netlog", type=Path)
-    parser.add_argument("--manifest", type=Path, default=Path(__file__).resolve().parents[1]
-                        / "patches/google-services/google-services-manifest.json")
+    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST,
+                        help="Use the service manifest matching the tested Chromium build")
     parser.add_argument("--require-host", action="append", required=True,
                         help="Host explicitly visited by the isolated test; repeatable")
     args = parser.parse_args()

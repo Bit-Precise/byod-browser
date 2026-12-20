@@ -56,6 +56,52 @@ class ManifestTests(unittest.TestCase):
              patch.object(manifest, "source_fingerprint", return_value="fingerprint-a"):
             manifest.verify_manifest(self.root, self.out)
 
+    def test_separate_renderer_is_recorded_and_verified(self):
+        renderer = self.out / "chrome_renderer.dll"
+        renderer.write_bytes(b"renderer")
+        self.write()
+        with patch.object(manifest, "git_revision", return_value="revision-a"), \
+             patch.object(manifest, "source_fingerprint", return_value="fingerprint-a"):
+            manifest.verify_manifest(self.root, self.out)
+            renderer.write_bytes(b"old renderer")
+            with self.assertRaisesRegex(RuntimeError, "chrome_renderer.dll: SHA-256 mismatch"):
+                manifest.verify_manifest(self.root, self.out)
+            renderer.unlink()
+            with self.assertRaisesRegex(RuntimeError, "chrome_renderer.dll: missing"):
+                manifest.verify_manifest(self.root, self.out)
+
+    def test_macos_app_bundle_manifest_write_and_verify(self):
+        mac_out = self.root / "out_mac"
+        fw_ver = (
+            mac_out / "Chromium.app" / "Contents" / "Frameworks"
+            / "Chromium Framework.framework" / "Versions" / "160.0.8195.45"
+        )
+        (mac_out / "Chromium.app" / "Contents" / "MacOS").mkdir(parents=True)
+        (fw_ver / "Helpers" / "Chromium Helper (Renderer).app" / "Contents" / "MacOS").mkdir(parents=True)
+        (fw_ver / "Resources").mkdir(parents=True)
+        (mac_out / "args.gn").write_text("target_cpu = \"arm64\"\n")
+        for rel in (
+            "Chromium.app/Contents/MacOS/Chromium",
+            "Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Chromium Framework",
+            "Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Helpers/chrome_crashpad_handler",
+            "Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Helpers/Chromium Helper (Renderer).app/Contents/MacOS/Chromium Helper (Renderer)",
+            "Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Resources/resources.pak",
+            "Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Resources/icudtl.dat",
+            "Chromium.app/Contents/Frameworks/Chromium Framework.framework/Versions/160.0.8195.45/Resources/v8_context_snapshot.arm64.bin",
+        ):
+            (mac_out / rel).write_bytes(rel.encode())
+        with patch.object(manifest, "git_revision", return_value="revision-mac"), \
+             patch.object(manifest, "source_fingerprint", return_value="fingerprint-mac"):
+            manifest.write_manifest(self.root, mac_out)
+            manifest.verify_manifest(self.root, mac_out)
+            bundle_manifest = fw_ver / "Resources" / "byod-build-manifest.json"
+            self.assertTrue(bundle_manifest.is_file())
+            data = json.loads(bundle_manifest.read_text())
+            self.assertEqual(data["platform"], "macos")
+            (fw_ver / "Resources" / "resources.pak").write_bytes(b"tampered")
+            with self.assertRaisesRegex(RuntimeError, "resources.pak: SHA-256 mismatch"):
+                manifest.verify_manifest(self.root, mac_out)
+
 
 if __name__ == "__main__":
     unittest.main()

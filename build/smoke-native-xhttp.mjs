@@ -4,6 +4,7 @@
 import {readFileSync} from 'node:fs';
 import {get} from 'node:https';
 import assert from 'node:assert/strict';
+import {waitForGrips} from './wait-for-grips.mjs';
 
 const fixture = JSON.parse(readFileSync(process.argv[2], 'utf8'));
 const cdp = `http://127.0.0.1:${Number(process.argv[3])}`;
@@ -11,6 +12,9 @@ const outerPort = Number(process.argv[4]);
 const withoutAudit = process.argv.includes('--without-audit');
 const checkInvalidAudit = process.argv.includes('--check-invalid-audit');
 const checkFullscreen = process.argv.includes('--check-fullscreen');
+if (checkFullscreen && process.platform === 'darwin') {
+  console.warn('NOTE: on macOS, ensure BYOD Browser was NOT launched with --headless when running --check-fullscreen.');
+}
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 async function stats() {
   return new Promise((resolve, reject) => {
@@ -69,7 +73,7 @@ async function evaluate(expression) {
 try {
   await call('Page.enable');
   await call('Runtime.enable');
-  assert.equal(await evaluate('typeof chrome.send'), 'function');
+  await waitForGrips(call, evaluate);
   if (checkFullscreen) {
     const {windowId, bounds} = await call('Browser.getWindowForTarget', {targetId: target.id});
     assert.notEqual(bounds.windowState, 'fullscreen', 'fixture must start outside fullscreen');
@@ -77,10 +81,16 @@ try {
     await evaluate("chrome.send('setByodFullscreen', [true, true]); true");
     for (let i = 0; i < 40 && await state() !== 'fullscreen'; i++) await delay(100);
     assert.equal(await state(), 'fullscreen', 'native fullscreen was not entered');
-    await call('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'F11', code: 'F11', windowsVirtualKeyCode: 122});
-    await call('Input.dispatchKeyEvent', {type: 'keyUp', key: 'F11', code: 'F11', windowsVirtualKeyCode: 122});
+    if (process.platform === 'darwin') {
+      // Cmd+Ctrl+F (meta=4 | ctrl=2 = 6, virtual key 'F' = 70) is the macOS toggle-fullscreen shortcut.
+      await call('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: 6});
+      await call('Input.dispatchKeyEvent', {type: 'keyUp', key: 'f', code: 'KeyF', windowsVirtualKeyCode: 70, modifiers: 6});
+    } else {
+      await call('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'F11', code: 'F11', windowsVirtualKeyCode: 122});
+      await call('Input.dispatchKeyEvent', {type: 'keyUp', key: 'F11', code: 'F11', windowsVirtualKeyCode: 122});
+    }
     await delay(500);
-    assert.equal(await state(), 'fullscreen', 'F11 escaped the native fullscreen lock');
+    assert.equal(await state(), 'fullscreen', 'fullscreen shortcut escaped the native fullscreen lock');
     await evaluate("chrome.send('setByodFullscreen', [false, false]); true");
     for (let i = 0; i < 40 && await state() === 'fullscreen'; i++) await delay(100);
     assert.notEqual(await state(), 'fullscreen', 'native fullscreen was not restored');
@@ -153,7 +163,7 @@ try {
   }
   // Clearing native policy must cancel active streams and remove routing.
   await call('Page.navigate', {url: 'grips://exam.cs.ac.cn/'});
-  await delay(1500);
+  await waitForGrips(call, evaluate);
   await evaluate("chrome.send('clearByodTunnelConfig', []); true");
   await delay(500);
   const after = await stats();

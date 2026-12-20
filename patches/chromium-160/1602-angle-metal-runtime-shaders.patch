@@ -1,0 +1,26 @@
+diff --git a/src/libANGLE/renderer/metal/metal_backend.gni b/src/libANGLE/renderer/metal/metal_backend.gni
+index d8ab289..537c259 100644
+--- a/src/libANGLE/renderer/metal/metal_backend.gni
++++ b/src/libANGLE/renderer/metal/metal_backend.gni
+@@ -92,6 +92,12 @@ declare_args() {
+   # Set to precompile internal shaders for iOS or cross-compilation.
+   # Leave empty for default behavior.
+   angle_metal_toolchain_dir = ""
++
++  # Precompile ANGLE's internal Metal shaders offline when the standalone
++  # Xcode MetalToolchain component is installed. When false (for example on
++  # Xcode 26+/27+ hosts without the optional MetalToolchain download), ANGLE
++  # compiles gDefaultMetallibSrc at runtime via MTLDevice.
++  angle_enable_metal_offline_shaders = true
+ }
+ 
+ # We can build the ANGLE internal shaders at build-time if we have access to the
+@@ -102,7 +108,7 @@ declare_args() {
+ # precompiling the internal shaders anyway, which enables prebuilt internal
+ # shaders for iOS as well.
+ metal_internal_shader_compilation_supported =
+-    angle_has_build &&
++    angle_has_build && angle_enable_metal_offline_shaders &&
+     (angle_metal_toolchain_dir != "" || (!is_ios && target_os == host_os))
+ 
+ metal_internal_shaders_header =

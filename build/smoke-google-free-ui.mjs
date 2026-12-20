@@ -4,6 +4,7 @@
 // browser-only host rules/SPKI. Do not change system DNS or certificate trust.
 // Checks local UI/UA only; this is not a complete Google-network traffic audit.
 import assert from 'node:assert/strict';
+import {waitForGrips} from './wait-for-grips.mjs';
 
 const port = Number(process.argv[2]);
 const version = process.argv[3];
@@ -125,6 +126,9 @@ try {
     "(location.protocol === 'https:' && location.hostname === 'connect.cs.ac.cn')",
     'Connect button native navigation');
   if (fixtureURL) {
+    // Let the login shell finish its same-tab redirect before navigating again.
+    await waitFor("location.origin === 'https://connect.cs.ac.cn' && " +
+      "document.readyState === 'complete'", 'Connect redirect committed');
     const nav = await call('Page.navigate', {url: fixtureURL.href});
     assert(!nav.errorText, nav.errorText);
     await waitFor("location.hostname === 'www.google.com' && " +
@@ -141,8 +145,7 @@ try {
     await delay(10000);
   }
   await call('Page.navigate', {url: 'grips://exam.cs.ac.cn/'});
-  await waitFor("location.protocol === 'grips:' && typeof chrome.send === 'function'",
-    'native exam bootstrap bridge');
+  await waitForGrips(call, evaluate);
   console.log(JSON.stringify({localUI: 'PASS', version, userAgent: info.userAgent,
     localNewTab: 'PASS', connectEntry: 'PASS', connectButtonNavigation: 'PASS',
     removedGoogleSettings: 'PASS', redirects: results,

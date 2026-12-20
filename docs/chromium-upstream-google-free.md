@@ -1,4 +1,7 @@
-# Chromium upstream update and Google-services removal
+# Chromium 155 upstream update and Google-services removal
+
+This is the October 2026 build record. See the [Chromium 160 port](../patches/chromium-160/README.md)
+for the December source pin and verification status.
 
 ## Requested deliverable
 
@@ -12,8 +15,7 @@ preserved. This document tracks work; unchecked items are not completion claims.
 - Authoritative Windows checkout: `C:\src\chromium\src`, output `out\Grips`.
 - Previous upstream commit: `c2d350cd776d4024caee095b6cee010613bf02c9`,
   dated 2026-07-12; actual version `152.0.7947.0`.
-- `build/chromium-version.env` records the verified 155 source pin, not a
-  completed build or installer.
+- The [155 snapshot](../build/chromium-155-source-snapshot.json) records the October source pin.
 - Chromium Dash reports Windows Stable **155.0.8059.40**, Chromium hash
   `cfaadc5a132d78e1828635aa8405a499f3e14864` (release 2026-10-06).
   This is the update target, not the moving main branch.

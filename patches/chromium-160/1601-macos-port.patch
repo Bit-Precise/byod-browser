@@ -1,0 +1,576 @@
+diff --git a/chrome/app/chrome_crash_reporter_client.cc b/chrome/app/chrome_crash_reporter_client.cc
+index bbf25eea801db4991d26e0e4f30839672efb9a28..8164c3cf52284ba02454c381b60cf269418c3555 100644
+--- a/chrome/app/chrome_crash_reporter_client.cc
++++ b/chrome/app/chrome_crash_reporter_client.cc
+@@ -196,42 +196,7 @@ bool ChromeCrashReporterClient::IsRunningUnattended() {
+ }
+ 
+ bool ChromeCrashReporterClient::GetCollectStatsConsent() {
+-#if BUILDFLAG(GOOGLE_CHROME_BRANDING)
+-  bool is_official_chrome_build = true;
+-#else
+-  bool is_official_chrome_build = false;
+-#endif
+-
+-#if BUILDFLAG(IS_CHROMEOS)
+-  bool is_guest_session = base::CommandLine::ForCurrentProcess()->HasSwitch(
+-      ash::switches::kGuestSession);
+-  bool is_stable_channel =
+-      chrome::GetChannel() == version_info::Channel::STABLE;
+-
+-  if (is_guest_session && is_stable_channel) {
+-    VLOG(1) << "GetCollectStatsConsent(): is_guest_session " << is_guest_session
+-            << " && is_stable_channel " << is_stable_channel
+-            << " so returning false";
+-    return false;
+-  }
+-#endif  // BUILDFLAG(IS_CHROMEOS)
+-
+-#if BUILDFLAG(IS_ANDROID)
+-  // TODO(jcivelli): we should not initialize the crash-reporter when it was not
+-  // enabled. Right now if it is disabled we still generate the minidumps but we
+-  // do not upload them.
+-  return is_official_chrome_build;
+-#else   // !BUILDFLAG(IS_ANDROID)
+-  if (!is_official_chrome_build) {
+-    VLOG(1) << "GetCollectStatsConsent(): is_official_chrome_build is false "
+-            << "so returning false";
+-    return false;
+-  }
+-  bool settings_consent = GoogleUpdateSettings::GetCollectStatsConsent();
+-  VLOG(1) << "GetCollectStatsConsent(): settings_consent: " << settings_consent
+-          << " so returning that";
+-  return settings_consent;
+-#endif  // BUILDFLAG(IS_ANDROID)
++  return false;  // Keep local Crashpad dumps; never upload them to Google.
+ }
+ 
+ // ChromeOS relies on the system crash_reporter (via kernel core_pattern) to
+diff --git a/chrome/app/chrome_crash_reporter_client_mac.mm b/chrome/app/chrome_crash_reporter_client_mac.mm
+index e0868a5cfd939a0e27b80aac3507c75276dd8658..b9de2f52ae935d276bf0504638a13d5d6e1330b9 100644
+--- a/chrome/app/chrome_crash_reporter_client_mac.mm
++++ b/chrome/app/chrome_crash_reporter_client_mac.mm
+@@ -4,25 +4,8 @@
+ 
+ #include "chrome/app/chrome_crash_reporter_client.h"
+ 
+-#include <CoreFoundation/CoreFoundation.h>
+-
+-#include "base/apple/scoped_cftyperef.h"
+-#include "base/path_service.h"
+-#include "base/strings/sys_string_conversions.h"
+-#include "chrome/common/chrome_paths.h"
+-#include "components/policy/policy_constants.h"
+-
+ bool ChromeCrashReporterClient::ReportingIsEnforcedByPolicy(
+     bool* breakpad_enabled) {
+-  base::apple::ScopedCFTypeRef<CFStringRef> key =
+-      base::SysUTF8ToCFStringRef(policy::key::kMetricsReportingEnabled);
+-  Boolean key_valid;
+-  Boolean metrics_reporting_enabled = CFPreferencesGetAppBooleanValue(
+-      key.get(), kCFPreferencesCurrentApplication, &key_valid);
+-  if (key_valid && CFPreferencesAppValueIsForced(
+-                       key.get(), kCFPreferencesCurrentApplication)) {
+-    *breakpad_enabled = metrics_reporting_enabled;
+-    return true;
+-  }
+-  return false;
++  *breakpad_enabled = false;
++  return true;
+ }
+diff --git a/chrome/browser/resources/grips/bridge.ts b/chrome/browser/resources/grips/bridge.ts
+index 511f9c2e45192d57fbeda9aa17fede45d22cc2b7..fbd19f639cf63a793f19166635b2b489352069d1 100644
+--- a/chrome/browser/resources/grips/bridge.ts
++++ b/chrome/browser/resources/grips/bridge.ts
+@@ -23,6 +23,8 @@
+   let installation = '';
+   let device: unknown;
+   let probeMs = 0;
++  let capabilityReady = false;
++  let capabilityHasDevice = false;
+   let diagnosticProbe = false;
+   const reply = () => frame.contentWindow?.postMessage({
+     channel: 'byod-browser', type: 'diagnosticCapability',
+@@ -41,8 +43,11 @@
+     processMs = elapsed;
+     device = enabled ? info : undefined;
+     diagnosticWindow = enabled === true;
++    capabilityReady = true;
++    if (info && typeof info === 'object' && 'build' in info) capabilityHasDevice = true;
+     if (diagnosticProbe) reply();
+   };
++  browser.chrome?.send?.('getByodDiagnosticCapability', [true]);
+   frame.src = remoteURL.href;
+ 
+   window.addEventListener('message', (event) => {
+@@ -51,13 +56,19 @@
+     }
+     const message = event.data;
+     if (message?.channel === 'byod-browser' && message.type === 'diagnosticProbe') {
+-      if (diagnosticProbe) {
++      const wantDevice = message.device === true;
++      if (!wantDevice) device = undefined;
++      if (diagnosticProbe && capabilityReady && (!wantDevice || capabilityHasDevice || !diagnosticWindow)) {
+         reply();
+         return;
+       }
+       diagnosticProbe = true;
++      if (capabilityReady && (!wantDevice || capabilityHasDevice || !diagnosticWindow)) {
++        reply();
++        return;
++      }
+       probeMs = Math.round(performance.now());
+-      browser.chrome?.send?.('getByodDiagnosticCapability', [message.device === true]);
++      browser.chrome?.send?.('getByodDiagnosticCapability', [wantDevice]);
+       return;
+     }
+     if (message?.channel === 'byod-browser' && message.type === 'ready') {
+diff --git a/chrome/browser/safe_browsing/BUILD.gn b/chrome/browser/safe_browsing/BUILD.gn
+index e332a40c6fc5e282e5ed74ea3e07d0e444e93ff0..0527da41f8eec5678d5b3e7a1a9e067e7d2a21f5 100644
+--- a/chrome/browser/safe_browsing/BUILD.gn
++++ b/chrome/browser/safe_browsing/BUILD.gn
+@@ -6,8 +6,9 @@ import("//components/enterprise/buildflags/buildflags.gni")
+ import("//components/safe_browsing/buildflags.gni")
+ import("//extensions/buildflags/buildflags.gni")
+ 
+-if (is_win && safe_browsing_mode == 0) {
+-  # Keep the label for dependants without emitting an empty Windows archive.
++if ((is_win || is_mac) && safe_browsing_mode == 0) {
++  # Keep the label for dependants without emitting an empty archive or
++  # compiling disabled Safe Browsing sources when safe_browsing_mode == 0.
+   group("safe_browsing") {
+   }
+ } else {
+diff --git a/chrome/browser/ui/webui/grips/BUILD.gn b/chrome/browser/ui/webui/grips/BUILD.gn
+index 6a31b333d6cddea26c73281013e7592819e29ee9..5840f3b95fe1102fb96f9ed0e2c93e17efc45e29 100644
+--- a/chrome/browser/ui/webui/grips/BUILD.gn
++++ b/chrome/browser/ui/webui/grips/BUILD.gn
+@@ -23,12 +23,20 @@ source_set("grips") {
+     "//chrome/browser/ui/browser_window",
+     "//chrome/browser/ui/fullscreen",
+     "//chrome/common",
++    "//chrome/common:version_header",
++    "//crypto",
+     "//net",
+     "//services/network/public/cpp",
+     "//services/network/public/mojom",
+     "//ui/base",
+     "//url",
+   ]
++  if (is_mac) {
++    frameworks = [
++      "CoreFoundation.framework",
++      "IOKit.framework",
++    ]
++  }
+ }
+ 
+ if (!is_android) {
+diff --git a/chrome/browser/ui/webui/grips/grips_ui.cc b/chrome/browser/ui/webui/grips/grips_ui.cc
+index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79c36e7aa3 100644
+--- a/chrome/browser/ui/webui/grips/grips_ui.cc
++++ b/chrome/browser/ui/webui/grips/grips_ui.cc
+@@ -23,11 +23,13 @@
+ #include "base/json/json_writer.h"
+ #include "base/no_destructor.h"
+ #include "base/path_service.h"
++#include "build/build_config.h"
+ #include "base/process/process.h"
+ #include "base/task/thread_pool.h"
+ #include "base/logging.h"
+ #include "base/command_line.h"
+ #include "base/rand_util.h"
++#include "chrome/common/chrome_paths.h"
+ #include "chrome/common/chrome_version.h"
+ #include "mojo/public/cpp/bindings/receiver.h"
+ #include "base/memory/ref_counted.h"
+@@ -82,6 +84,18 @@
+ #include "base/system/sys_info.h"
+ #include "base/win/registry.h"
+ #include "base/win/windows_version.h"
++#elif BUILDFLAG(IS_MAC)
++#include <CoreFoundation/CoreFoundation.h>
++#include <IOKit/IOKitLib.h>
++#include "base/apple/foundation_util.h"
++#include "base/apple/scoped_cftyperef.h"
++#include "base/mac/mac_util.h"
++#include "base/mac/scoped_ioobject.h"
++#include "base/posix/sysctl.h"
++#include "base/strings/string_util.h"
++#include "base/strings/sys_string_conversions.h"
++#include "base/system/sys_info.h"
++#include "crypto/hash.h"
+ #endif
+ 
+ namespace {
+@@ -212,50 +226,195 @@ base::DictValue WindowsDevice() {
+   device.Set("fingerprint", DeviceDigest());
+   return device;
+ }
++#elif BUILDFLAG(IS_MAC)
++// Read only IOPlatformUUID locally and return a domain-separated SHA-256
++// digest, never the raw platform UUID or serial number.
++std::string MacDeviceDigest() {
++  const base::mac::ScopedIOObject<io_service_t> expert(
++      IOServiceGetMatchingService(kIOMainPortDefault,
++                                  IOServiceMatching("IOPlatformExpertDevice")));
++  if (!expert)
++    return "unavailable";
++  base::apple::ScopedCFTypeRef<CFTypeRef> uuid_cf(
++      IORegistryEntryCreateCFProperty(expert.get(),
++                                      CFSTR(kIOPlatformUUIDKey),
++                                      kCFAllocatorDefault, 0));
++  CFStringRef uuid_str = base::apple::CFCast<CFStringRef>(uuid_cf.get());
++  if (!uuid_str)
++    return "missing";
++  std::string raw = base::ToLowerASCII(base::SysCFStringRefToUTF8(uuid_str));
++  std::erase(raw, '-');
++  if (raw.size() != 32 ||
++      raw.find_first_not_of("0123456789abcdef") != std::string::npos) {
++    return "unavailable";
++  }
++  if (std::ranges::all_of(raw, [first = raw[0]](char c) { return c == first; }))
++    return "placeholder";
++  const auto hash =
++      crypto::hash::Sha256("byod.exam.cs.ac.cn/hardware/v1:" + raw);
++  return base::HexEncodeLower(hash);
++}
++
++int EncodeMacKernelBuild(std::string_view ver) {
++  // Encode e.g. "26C62" -> 2603062 so wire schema stays integer-typed.
++  size_t pos = 0;
++  int major = 0;
++  while (pos < ver.size() && ver[pos] >= '0' && ver[pos] <= '9') {
++    major = major * 10 + (ver[pos++] - '0');
++    if (major > 99)
++      return 0;
++  }
++  if (major < 10 || pos >= ver.size())
++    return 0;
++  char ch = ver[pos++];
++  int minor_idx = (ch >= 'A' && ch <= 'Z') ? (ch - 'A' + 1)
++                  : (ch >= 'a' && ch <= 'z') ? (ch - 'a' + 1) : 0;
++  if (minor_idx <= 0)
++    return 0;
++  int rev = 0;
++  while (pos < ver.size() && ver[pos] >= '0' && ver[pos] <= '9') {
++    rev = rev * 10 + (ver[pos++] - '0');
++    if (rev > 999)
++      return 0;
++  }
++  return major * 100000 + minor_idx * 1000 + rev;
++}
++
++std::string MacPowerState() {
++  const base::mac::ScopedIOObject<io_service_t> service(
++      IOServiceGetMatchingService(kIOMainPortDefault,
++                                  IOServiceMatching("IOPMPowerSource")));
++  if (!service)
++    return "ac";
++  base::apple::ScopedCFTypeRef<CFMutableDictionaryRef> dict;
++  if (IORegistryEntryCreateCFProperties(service.get(), dict.InitializeInto(),
++                                        kCFAllocatorDefault, 0) != KERN_SUCCESS ||
++      !dict) {
++    return {};
++  }
++  CFBooleanRef installed = base::apple::CFCast<CFBooleanRef>(
++      CFDictionaryGetValue(dict.get(), CFSTR("BatteryInstalled")));
++  if (!installed || !CFBooleanGetValue(installed))
++    return "ac";
++  CFBooleanRef external = base::apple::CFCast<CFBooleanRef>(
++      CFDictionaryGetValue(dict.get(), CFSTR("ExternalConnected")));
++  if (!external)
++    return {};
++  return CFBooleanGetValue(external) ? "ac" : "battery";
++}
++
++base::DictValue MacDevice() {
++  base::DictValue device;
++  device.Set("os", "macos");
++  const int os_ver = base::mac::MacOSVersion();
++  if (os_ver < 100000 || os_ver > 999999)
++    return {};
++  device.Set("build", os_ver);
++  if (auto kern = base::StringSysctlByName("kern.osversion")) {
++    if (int patch = EncodeMacKernelBuild(*kern); patch > 0)
++      device.Set("patch", patch);
++  }
++  device.Set("server", false);
++  device.Set("arch", base::SysInfo::OperatingSystemArchitecture());
++  device.Set("vendor", "Apple Inc.");
++  if (std::string model = base::SysInfo::HardwareModelName();
++      !model.empty() && model.size() <= 96) {
++    device.Set("model", model);
++  }
++  if (std::string cpu = base::SysInfo::CPUModelName();
++      !cpu.empty() && cpu.size() <= 128) {
++    device.Set("cpu", cpu);
++  }
++  device.Set("threads", base::SysInfo::NumberOfProcessors());
++  const int64_t total_mib = base::SysInfo::AmountOfTotalPhysicalMemory().InMiB();
++  if (total_mib > 0 && total_mib <= 64 * 1024 * 1024) {
++    device.Set("ram", static_cast<int>(total_mib));
++    device.Set("installed", static_cast<int>(total_mib));
++    const int64_t avail_mib =
++        base::SysInfo::AmountOfAvailablePhysicalMemory().InMiB();
++    if (avail_mib >= 0 && avail_mib <= total_mib)
++      device.Set("free", static_cast<int>((avail_mib / 256) * 256));
++  }
++  if (std::string power = MacPowerState(); !power.empty())
++    device.Set("power", power);
++  device.Set("remote", false);
++  device.Set("fingerprint", MacDeviceDigest());
++  return device;
++}
+ #endif
+ 
+-#if BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+ // The only fields read from MINIDUMP_HEADER, MINIDUMP_DIRECTORY,
+ // MINIDUMP_MISC_INFO and MINIDUMP_EXCEPTION_STREAM are little-endian uint32s.
+ uint32_t BrowserCrashTime(const base::FilePath& profile, uint32_t pid,
+                      uint32_t created, uint32_t began, uint32_t deadline) {
+-  // Windows BYOD Crashpad follows --user-data-dir. Never fall back to
+-  // chrome::DIR_CRASH_DUMPS, which can refer to another installation.
+-  const auto dir = profile.DirName().AppendASCII("Crashpad").AppendASCII("reports");
+-  base::FileEnumerator reports(dir, false, base::FileEnumerator::FILES, L"*.dmp");
+-  for (int i = 0; i < 64; ++i) {
+-    auto path = reports.Next();
+-    if (path.empty())
+-      break;
+-    base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
+-    std::array<uint32_t, 6> header;
+-    if (!file.IsValid() ||
+-        !file.ReadAndCheck(0, base::as_writable_byte_span(header)) ||
+-        header[0] != 0x504d444d || header[2] > 128 ||
+-        header[5] < began || header[5] > deadline)
+-      continue;
+-    bool match = false;
+-    bool exception = false;
+-    for (uint32_t j = 0; j < header[2]; ++j) {
+-      std::array<uint32_t, 3> stream;
+-      if (!file.ReadAndCheck(int64_t{header[3]} + 12 * j,
+-                             base::as_writable_byte_span(stream)))
++  // BYOD Crashpad follows --user-data-dir. Never fall back to a shared
++  // chrome::DIR_CRASH_DUMPS that could refer to another installation.
++  const auto crashpad_dir = profile.DirName().AppendASCII("Crashpad");
++#if BUILDFLAG(IS_WIN)
++  const std::array<base::FilePath, 1> dirs = {
++      crashpad_dir.AppendASCII("reports")};
++#else
++  const std::array<base::FilePath, 2> dirs = {
++      crashpad_dir.AppendASCII("completed"),
++      crashpad_dir.AppendASCII("pending")};
++#endif
++  for (const auto& dir : dirs) {
++    base::FileEnumerator reports(dir, false, base::FileEnumerator::FILES,
++                                 FILE_PATH_LITERAL("*.dmp"));
++    for (int i = 0; i < 64; ++i) {
++      auto path = reports.Next();
++      if (path.empty())
+         break;
+-      if (stream[0] == 15 && stream[1] >= 16) {
+-        std::array<uint32_t, 4> misc;
+-        match = file.ReadAndCheck(stream[2], base::as_writable_byte_span(misc)) &&
+-                (misc[1] & 3) == 3 && misc[2] == pid && misc[3] == created;
+-      } else if (stream[0] == 6 && stream[1] >= 12) {
+-        std::array<uint32_t, 3> info;
+-        // Ignore synthetic non-fatal DumpWithoutCrashing and unknown causes.
+-        exception = file.ReadAndCheck(stream[2], base::as_writable_byte_span(info)) &&
+-                    (info[2] == 0xc0000005 || info[2] == 0xc0000409 ||
+-                     info[2] == 0x80000003 || info[2] == 0xc000001d ||
+-                     info[2] == 0xc00000fd);
++      base::File file(path, base::File::FLAG_OPEN | base::File::FLAG_READ);
++      std::array<uint32_t, 6> header;
++      if (!file.IsValid() ||
++          !file.ReadAndCheck(0, base::as_writable_byte_span(header)) ||
++          header[0] != 0x504d444d || header[2] > 128 ||
++          header[5] < began || header[5] > deadline)
++        continue;
++      bool match = false;
++      bool exception = false;
++      for (uint32_t j = 0; j < header[2]; ++j) {
++        std::array<uint32_t, 3> stream;
++        if (!file.ReadAndCheck(int64_t{header[3]} + 12 * j,
++                               base::as_writable_byte_span(stream)))
++          break;
++        if (stream[0] == 15 && stream[1] >= 16) {
++          std::array<uint32_t, 4> misc;
++          match = file.ReadAndCheck(stream[2], base::as_writable_byte_span(misc)) &&
++                  (misc[1] & 3) == 3 && misc[2] == pid && misc[3] == created;
++        } else if (stream[0] == 6 && stream[1] >= 12) {
++          std::array<uint32_t, 3> info;
++          // Ignore synthetic non-fatal DumpWithoutCrashing (0x5179ca1a on Mac)
++          // and unknown causes.
++          if (file.ReadAndCheck(stream[2], base::as_writable_byte_span(info))) {
++#if BUILDFLAG(IS_WIN)
++            exception = (info[2] == 0xc0000005 || info[2] == 0xc0000409 ||
++                         info[2] == 0x80000003 || info[2] == 0xc000001d ||
++                         info[2] == 0xc00000fd);
++#else
++            // Mach EXC_BAD_ACCESS (1), EXC_BAD_INSTRUCTION (2),
++            // EXC_ARITHMETIC (3), EXC_SOFTWARE (5), EXC_BREAKPOINT (6),
++            // EXC_GUARD (12), or EXC_CRASH (0, when Crashpad wraps a fatal
++            // POSIX signal such as SIGABRT without a preceding Mach exception).
++            uint32_t code = info[2];
++            if (code == 0 && stream[1] >= 48) {
++              std::array<uint32_t, 12> ext;
++              if (file.ReadAndCheck(stream[2], base::as_writable_byte_span(ext)) &&
++                  ext[10] == 10 && ext[11] == 0) {
++                code = 10;
++              }
++            }
++            exception = (code == 1 || code == 2 || code == 3 || code == 5 ||
++                         code == 6 || code == 10 || code == 12);
++#endif
++          }
++        }
+       }
++      if (match && exception)
++        return header[5];
+     }
+-    if (match && exception)
+-      return header[5];
+   }
+   return 0;
+ }
+@@ -266,16 +425,25 @@ DiagnosticBuild PrepareDiagnosticBuild(base::FilePath marker,
+                                        std::string attempt,
+                                        int deadline) {
+   DiagnosticBuild result;
+-  base::FilePath dir;
+-  if (base::PathService::Get(base::DIR_EXE, &dir)) {
++  for (int key : {
++#if BUILDFLAG(IS_MAC)
++         static_cast<int>(base::DIR_ASSETS),
++#endif
++         static_cast<int>(base::DIR_EXE),
++       }) {
++    base::FilePath dir;
++    if (!base::PathService::Get(key, &dir))
++      continue;
+     auto manifest = ReadDiagnosticFile(
+         dir.AppendASCII("byod-build-manifest.json"), 256 * 1024);
+     const auto* hash = manifest ? manifest->FindString("source_fingerprint") : nullptr;
+     if (hash && hash->size() == 64 &&
+-        hash->find_first_not_of("0123456789abcdef") == std::string::npos)
++        hash->find_first_not_of("0123456789abcdef") == std::string::npos) {
+       result.id = hash->substr(0, 12);
++      break;
++    }
+   }
+-#if BUILDFLAG(IS_WIN)
++#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+   if (marker.empty() || result.id.empty())
+     return result;
+   const int now = static_cast<int>(base::Time::Now().ToTimeT());
+@@ -952,16 +1120,24 @@ class GripsExamNetworkMessageHandler : public content::WebUIMessageHandler {
+   }
+ 
+   static std::string ReadInstallation() {
+-    base::FilePath dir;
+-    std::string id;
+-    if (!base::PathService::Get(base::DIR_EXE, &dir) ||
+-        !base::ReadFileToStringWithMaxSize(
+-            dir.AppendASCII("byod-installation.id"), &id, 32) ||
+-        id.size() != 32 ||
+-        id.find_first_not_of("0123456789abcdef") != std::string::npos) {
+-      return {};
++    for (int key : {
++#if BUILDFLAG(IS_MAC)
++           static_cast<int>(chrome::DIR_USER_DATA),
++           static_cast<int>(base::DIR_ASSETS),
++#endif
++           static_cast<int>(base::DIR_EXE),
++         }) {
++      base::FilePath dir;
++      std::string id;
++      if (base::PathService::Get(key, &dir) &&
++          base::ReadFileToStringWithMaxSize(
++              dir.AppendASCII("byod-installation.id"), &id, 32) &&
++          id.size() == 32 &&
++          id.find_first_not_of("0123456789abcdef") == std::string::npos) {
++        return id;
++      }
+     }
+-    return id;
++    return {};
+   }
+ 
+   struct Capability {
+@@ -975,6 +1151,9 @@ class GripsExamNetworkMessageHandler : public content::WebUIMessageHandler {
+ #if BUILDFLAG(IS_WIN)
+     if (include_device)
+       result.device = WindowsDevice();
++#elif BUILDFLAG(IS_MAC)
++    if (include_device)
++      result.device = MacDevice();
+ #endif
+     return result;
+   }
+diff --git a/chrome/common/chrome_paths.cc b/chrome/common/chrome_paths.cc
+index a7aa254e4e58ef3ca1ba697283a5da48424a5aef..89726724933cc0cff35dfef08ae31aa31269df19 100644
+--- a/chrome/common/chrome_paths.cc
++++ b/chrome/common/chrome_paths.cc
+@@ -234,10 +234,19 @@ bool PathProvider(int key, base::FilePath* result) {
+       // override the location of the app's profile directory.
+       // TODO(scottmg): Consider supporting --user-data-dir. See
+       // https://crbug.com/40447560.
++#if BUILDFLAG(IS_MAC)
++      // On macOS, Crashpad initializes after InitializeUserDataDir(), so store
++      // local crash dumps inside the active --user-data-dir for profile isolation.
++      if (!base::PathService::Get(chrome::DIR_USER_DATA, &cur) &&
++          !GetDefaultUserDataDirectory(&cur)) {
++        return false;
++      }
++#else
+       if (!GetDefaultUserDataDirectory(&cur)) {
+         return false;
+       }
+ #endif
++#endif
+ #if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
+       cur = cur.Append(FILE_PATH_LITERAL("Crashpad"));
+ #else
+diff --git a/components/crash/core/app/crashpad_mac.mm b/components/crash/core/app/crashpad_mac.mm
+index 011458218a5b3b6036690c77b3741643c5bc69db..b9868c6d8c44b1de19e358e0618078e72878fd3b 100644
+--- a/components/crash/core/app/crashpad_mac.mm
++++ b/components/crash/core/app/crashpad_mac.mm
+@@ -166,7 +166,8 @@ bool PlatformCrashpadInitialization(
+       crash_reporter_client->GetCrashDumpLocation(database_path);
+       crash_reporter_client->GetCrashMetricsLocation(&metrics_path);
+ 
+-      std::string url = crash_reporter_client->GetUploadUrl();
++      // Keep Crashpad and its local database, but provide no upload destination.
++      const std::string url;
+ 
+       std::vector<std::string> arguments;
+ 
+diff --git a/components/enterprise/buildflags/buildflags.gni b/components/enterprise/buildflags/buildflags.gni
+index 5f8932f043966da8d6e4d28d655f11e69b733016..82e22ebf79b0ac0aa253a95c56a58d0fa79fa4d4 100644
+--- a/components/enterprise/buildflags/buildflags.gni
++++ b/components/enterprise/buildflags/buildflags.gni
+@@ -36,7 +36,7 @@ declare_args() {
+ 
+   # Indicates support for external CDP process attribution in enterprise
+   # security event reporting.
+-  enterprise_cdp_attribution = is_mac
++  enterprise_cdp_attribution = false
+ }
+ 
+ declare_args() {
+diff --git a/components/os_crypt/common/keychain_password_mac.mm b/components/os_crypt/common/keychain_password_mac.mm
+index 212b93095214422112afd346e36cd2838891725b..e3f618aba8a7bac80da0f27b5362f7d997d521a5 100644
+--- a/components/os_crypt/common/keychain_password_mac.mm
++++ b/components/os_crypt/common/keychain_password_mac.mm
+@@ -35,8 +35,8 @@
+ const char kDefaultServiceName[] = "Chrome Safe Storage";
+ const char kDefaultAccountName[] = "Chrome";
+ #else
+-const char kDefaultServiceName[] = "Chromium Safe Storage";
+-const char kDefaultAccountName[] = "Chromium";
++const char kDefaultServiceName[] = "BYOD Browser Safe Storage";
++const char kDefaultAccountName[] = "BYOD Browser";
+ #endif
+ 
+ // These values are persisted to logs. Entries should not be renumbered and

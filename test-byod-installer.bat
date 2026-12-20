@@ -35,7 +35,7 @@ set "CHECKSUM=%INSTALLER%.sha256"
 if exist "%CHECKSUM%" (
   echo [2/4] Verifying SHA-256...
   set "HASH_RESULT="
-  for /f "delims=" %%H in ('powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$expected=(Get-Content -Raw -LiteralPath '%CHECKSUM%').Trim().Split()[0].ToLowerInvariant(); $actual=(Get-FileHash -Algorithm SHA256 -LiteralPath '%INSTALLER%').Hash.ToLowerInvariant(); if($expected -eq $actual){'OK'}else{'MISMATCH expected='+$expected+' actual='+$actual}"') do set "HASH_RESULT=%%H"
+  for /f "delims=" %%H in ('powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$expected=(Get-Content -Raw -LiteralPath $env:CHECKSUM).Trim().Split()[0].ToLowerInvariant(); $actual=(Get-FileHash -Algorithm SHA256 -LiteralPath $env:INSTALLER).Hash.ToLowerInvariant(); if($expected -eq $actual){'OK'}else{'MISMATCH expected='+$expected+' actual='+$actual}"') do set "HASH_RESULT=%%H"
   if /i not "!HASH_RESULT!"=="OK" (
     echo ERROR: SHA-256 mismatch: !HASH_RESULT!
     goto :fail
@@ -57,7 +57,7 @@ if not exist "%TEST_ROOT%" (
 echo [3/4] Installing into an isolated profile...
 set "ORIGINAL_LOCALAPPDATA=%LOCALAPPDATA%"
 set "LOCALAPPDATA=%TEST_ROOT%"
-start "BYOD Browser installer test" /wait "%INSTALLER%"
+start "BYOD Browser installer test" /wait "%INSTALLER%" --test-install
 set "INSTALLER_RC=%ERRORLEVEL%"
 set "LOCALAPPDATA=%ORIGINAL_LOCALAPPDATA%"
 if not "%INSTALLER_RC%"=="0" (
@@ -68,7 +68,7 @@ if not "%INSTALLER_RC%"=="0" (
 )
 
 echo [4/4] Verifying installed runtime and build manifest...
-for %%F in (chrome.exe chrome.dll resources.pak icudtl.dat v8_context_snapshot.bin byod-build-manifest.json) do (
+for %%F in (chrome.exe chrome.dll resources.pak icudtl.dat v8_context_snapshot.bin byod-build-manifest.json Uninstall.exe byod-browser.version) do (
   if not exist "%INSTALL_ROOT%\%%F" (
     echo ERROR: missing installed file: %%F
     echo Test files were kept at:
@@ -78,7 +78,7 @@ for %%F in (chrome.exe chrome.dll resources.pak icudtl.dat v8_context_snapshot.b
 )
 
 set "BYOD_TEST_INSTALL_ROOT=%INSTALL_ROOT%"
-powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "$root=$env:BYOD_TEST_INSTALL_ROOT; $m=ConvertFrom-Json -InputObject (Get-Content -Raw -LiteralPath (Join-Path $root 'byod-build-manifest.json')); $bad=@(); foreach($n in 'chrome.exe','chrome.dll','resources.pak','icudtl.dat','v8_context_snapshot.bin'){ $p=Join-Path $root $n; $e=$m.files.PSObject.Properties[$n].Value.sha256; if((-not $e) -or ((Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash -ne $e)){$bad+=$n} }; if($bad.Count){Write-Host ('manifest mismatch: '+($bad -join ', ')); exit 1}"
+powershell.exe -NoProfile -Command "$ErrorActionPreference='Stop'; $root=$env:BYOD_TEST_INSTALL_ROOT; $m=ConvertFrom-Json -InputObject (Get-Content -Raw -LiteralPath (Join-Path $root 'byod-build-manifest.json')); foreach($n in 'chrome.exe','chrome.dll','resources.pak','icudtl.dat','v8_context_snapshot.bin'){if(-not $m.files.PSObject.Properties[$n]){throw ('Missing manifest entry '+$n)}}; foreach($f in $m.files.PSObject.Properties){ $p=Join-Path $root $f.Name; if((Get-FileHash -Algorithm SHA256 -LiteralPath $p).Hash -ne $f.Value.sha256){throw ('manifest mismatch: '+$f.Name)} }"
 if errorlevel 1 (
   echo ERROR: installed files do not match the build manifest.
   echo Test files were kept at:

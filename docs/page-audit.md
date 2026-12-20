@@ -6,8 +6,7 @@ The native observer is attached to the exam tab and survives navigation away
 from the `grips://` bootstrap. Only primary main-frame navigations are reported:
 commits, redirect hops, same-document navigation, failures and cancellations.
 XHR, fetch, images, iframes and other subresources are not audited. Reporting
-stops on leaving the exam; ordinary browsing is outside its scope. The student
-bootstrap displays this scope before entering the exam.
+stops on leaving the exam. Ordinary browsing is outside its scope.
 
 Both native client and server remove URL credentials, the entire query string
 and fragments. Non-HTTP(S) URLs are not stored (only the navigation category).
@@ -25,8 +24,11 @@ are retained; origins must not put secret credentials in path components.
 - `exam_left`: background, tab closed, renderer exit, deadline, control-page
   return, policy clear, or replacement by another exam session.
 
-Route comes from the actual navigation response proxy chain, including the
-existing `byod-xhttp.invalid:1` marker. Values are `tunnel`, `direct`, `proxy`
+Route comes from the actual navigation response proxy chain. Chromium 160
+uses `byod-xhttp.invalid:443` as an internal marker because Chromium now
+rejects restricted proxy ports, including the previous marker port 1.
+The XHTTP endpoint still comes from the exam session.
+Values are `tunnel`, `direct`, `proxy`
 (another/system proxy), `none`, or `unknown`. Cache/same-document/BFCache
 responses are marked as no network; service-worker responses and failed
 connections are not guessed to be direct/tunnel. This is client-observed
@@ -59,6 +61,14 @@ persisted to disk by this reporter. Heartbeat expiry remains the fallback;
 it must not be presented as the exact time a student closed their browser.
 
 ## Build and validation
+
+The [Chromium 160 patch](../patches/chromium-160/README.md) includes the
+page observer and tab-close handling. The Windows fixture recorded 22 audit
+events on 160.0.8195.45, including tunnel and direct navigation, tab close,
+deadline expiry and a deliberate renderer crash. Query strings, fragments,
+subresources and post-exam browsing were absent from the events.
+
+### Earlier builds
 
 Chromium 155 follow-up (2026-10-08): the source baseline now incorporates the
 original audit patch; apply the series in `patches/chromium-155/README.md`.

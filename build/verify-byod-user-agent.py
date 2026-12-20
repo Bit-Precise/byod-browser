@@ -9,7 +9,9 @@ import argparse
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+import os
 import re
+import signal
 import subprocess
 import tempfile
 import threading
@@ -25,13 +27,50 @@ fetch('/ua-check', {
 </script><body>Checking browser User-Agent...</body>"""
 
 
+def resolve_chrome_executable(path: Path) -> Path:
+    resolved = path.resolve(strict=True)
+    if resolved.is_dir() and resolved.suffix == '.app':
+        macos_dir = resolved / 'Contents' / 'MacOS'
+        for candidate in ('BYOD Browser', 'Chromium'):
+            exe = macos_dir / candidate
+            if exe.is_file():
+                return exe
+        executables = [p for p in sorted(macos_dir.iterdir()) if p.is_file()] if macos_dir.is_dir() else []
+        if len(executables) == 1:
+            return executables[0]
+        raise RuntimeError(f'cannot locate executable inside app bundle: {resolved}')
+    return resolved
+
+
+def terminate_browser(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    if os.name == 'nt':
+        subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
+                       check=False, capture_output=True)
+        process.wait(timeout=15)
+        return
+    try:
+        os.killpg(process.pid, signal.SIGTERM)
+    except OSError:
+        process.terminate()
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except OSError:
+            process.kill()
+        process.wait(timeout=5)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--chrome', required=True, type=Path)
     parser.add_argument('--version', required=True)
     parser.add_argument('--headless', action='store_true')
     args = parser.parse_args()
-    chrome = args.chrome.resolve(strict=True)
+    chrome = resolve_chrome_executable(args.chrome)
     if not re.fullmatch(r'\d+\.\d+\.\d+\.\d+', args.version):
         parser.error('--version must be the full four-part Chromium version')
     work = Path(tempfile.mkdtemp(prefix='byod-ua-smoke-'))
@@ -75,7 +114,8 @@ def main():
     thread.start()
     command = [str(chrome), '--no-first-run', '--no-default-browser-check',
                '--disable-background-networking', '--disable-component-update',
-               '--disable-sync', f'--user-data-dir={work / "profile"}']
+               '--disable-sync', '--use-mock-keychain',
+               f'--user-data-dir={work / "profile"}']
     if args.headless:
         command.append('--headless=new')
     command.append(f'http://127.0.0.1:{server.server_port}/')
@@ -83,7 +123,10 @@ def main():
     process = None
     try:
         with (work / 'browser.log').open('wb') as log:
-            process = subprocess.Popen(command, stdout=log, stderr=log)
+            popen_kwargs = {'stdout': log, 'stderr': log}
+            if os.name != 'nt':
+                popen_kwargs['start_new_session'] = True
+            process = subprocess.Popen(command, **popen_kwargs)
             deadline = time.monotonic() + 60
             while not received.wait(0.5):
                 if process.poll() is not None:
@@ -104,11 +147,9 @@ def main():
             print(report, flush=True)
             print('PASS: navigation, fetch, and navigator.userAgent match the build version.', flush=True)
     finally:
-        if process and process.poll() is None:
-            # The isolated profile ensures this PID belongs to our test alone.
-            subprocess.run(['taskkill', '/PID', str(process.pid), '/T', '/F'],
-                           check=False, capture_output=True)
-            process.wait(timeout=15)
+        if process:
+            # The isolated profile ensures this PID/session belongs to our test alone.
+            terminate_browser(process)
         server.shutdown()
         server.server_close()
     return 0

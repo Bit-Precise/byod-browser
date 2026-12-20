@@ -1,0 +1,27 @@
+is_debug = false
+is_component_build = false
+target_cpu = "arm64"
+symbol_level = 0
+blink_symbol_level = 0
+v8_symbol_level = 0
+use_siso = true
+
+# Hermetic Xcode path (build/mac_files/xcode_binaries -> /Applications/Xcode.app)
+# avoids invoking xcrun/xcodebuild interactively when Xcode license plist is absent.
+use_system_xcode = false
+mac_sdk_official_version = "27.3"
+mac_sdk_official_build_version = "26C57"
+
+# Compile ANGLE internal Metal shaders via MTLDevice at runtime when Xcode 26+/27+
+# optional MetalToolchain component is not separately installed.
+angle_enable_metal_offline_shaders = false
+
+# BYOD: remove Google online service integration without changing build mode.
+safe_browsing_mode = 0
+enable_hangout_services_extension = false
+enable_remoting = false
+disable_fieldtrial_testing_config = true
+use_official_google_api_keys = false
+google_api_key = ""
+google_default_client_id = ""
+google_default_client_secret = ""

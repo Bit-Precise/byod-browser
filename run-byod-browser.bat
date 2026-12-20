@@ -11,9 +11,10 @@ if not defined INSTALLER if exist "%SCRIPT_DIR%BYOD-Browser-Setup-*.exe" (
   for /f "delims=" %%I in ('dir /b /a-d /o-d "%SCRIPT_DIR%BYOD-Browser-Setup-*.exe" 2^>nul') do if not defined INSTALLER set "INSTALLER=%SCRIPT_DIR%%%I"
 )
 
-set "BROWSER_DIR=%LOCALAPPDATA%\BYOD Browser"
+set "BROWSER_DIR=%ProgramFiles%\BYOD Browser"
+if defined ProgramW6432 set "BROWSER_DIR=%ProgramW6432%\BYOD Browser"
 set "CHROME=%BROWSER_DIR%\chrome.exe"
-set "PROFILE=%BROWSER_DIR%\User Data"
+set "PROFILE=%LOCALAPPDATA%\BYOD Browser\User Data"
 set "URL=%~1"
 if not defined URL set "URL=grips://exam.cs.ac.cn/"
 
@@ -24,7 +25,7 @@ if not exist "%CHROME%" (
     echo   %SCRIPT_DIR%
     goto :fail
   )
-  echo Installing BYOD Browser for the current Windows user...
+  echo Installing BYOD Browser for all Windows users...
   start "BYOD Browser installer" /wait "%INSTALLER%"
   if errorlevel 1 (
     echo ERROR: installer failed with exit code %ERRORLEVEL%.

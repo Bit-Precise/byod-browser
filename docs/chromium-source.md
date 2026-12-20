@@ -1,5 +1,14 @@
 # Chromium 源码与补丁
 
+## Chromium 160.0.8195.45
+
+当前 [版本锁定文件](../build/chromium-version.env) 选择 Windows Stable。
+请在独立目录按 [160 的说明](../patches/chromium-160/README.md)
+检出官方源码并应用一次完整补丁。已有 155 源码、依赖和构建产物可保留用于回归对照。
+[160 源码快照](../build/chromium-160-source-snapshot.json) 记录源码树和逐文件校验值。
+
+## Chromium 155 历史版本
+
 GitHub 公开仓库 `Bit-Precise/byod-browser` 直接 fork 自 `chromium/chromium`，
 包含两个 BYOD 分支：
 
@@ -12,7 +21,7 @@ GitHub 公开仓库 `Bit-Precise/byod-browser` 直接 fork 自 `chromium/chromiu
 GitHub 复用上游仓库对象，只需推送 BYOD 的新增提交。完整检出源码及构建依赖
 仍需要相应磁盘空间；本次同步没有复制上游约 66 GiB 的历史。
 
-## 获取源码
+### 获取 155 源码
 
 先安装 Git、depot_tools 以及 Chromium Windows 构建要求的 Visual Studio 和 SDK，
 并使 depot_tools 位于 PATH 中。在新的工作目录执行：
@@ -53,7 +62,7 @@ git clone --single-branch --branch byod/tools https://github.com/Bit-Precise/byo
 遵循 [Windows 构建流程](chromium-build-workflow.md)，先检查 Ninja dry run，
 成功构建后再生成对应 checkout 的 manifest。旧构建的 manifest 不能用于新 checkout。
 
-## 可追溯性
+### 155 可追溯性
 
 - 上游版本：`155.0.8059.40`。
 - 上游提交：`cfaadc5a132d78e1828635aa8405a499f3e14864`。
@@ -70,7 +79,7 @@ git clone --single-branch --branch byod/tools https://github.com/Bit-Precise/byo
 [补丁顺序](../patches/chromium-155/README.md) 重放，再校验上述文件哈希。
 `byod/155` 的两个 BYOD 提交直接建立在上述上游提交之上，可正常比较和 rebase。
 
-## 验证范围
+### 155 验证范围
 
 发布前本地 41 项构建、签名、服务拦截和 NetLog 工具测试通过。
 此前的 Windows 编译、原生运行和签名安装包验证见

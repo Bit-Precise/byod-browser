@@ -22,6 +22,90 @@ REQUIRED_FILES = (
     "v8_context_snapshot.bin",
 )
 
+MAC_APP_NAME = "Chromium.app"
+
+
+def mac_framework_version_dir(out: Path, recorded: dict | None = None) -> Path | None:
+    if recorded:
+        prefix = f"{MAC_APP_NAME}/Contents/Frameworks/Chromium Framework.framework/Versions/"
+        for key in recorded:
+            if key.startswith(prefix):
+                rest = key[len(prefix):]
+                version = rest.split("/", 1)[0]
+                if version and version != "Current":
+                    return out / prefix.rstrip("/") / version
+    versions_dir = (
+        out / MAC_APP_NAME / "Contents" / "Frameworks"
+        / "Chromium Framework.framework" / "Versions"
+    )
+    if not versions_dir.is_dir():
+        return None
+    candidates = [
+        p for p in sorted(versions_dir.iterdir())
+        if p.is_dir() and not p.is_symlink() and p.name != "Current"
+    ]
+    if candidates:
+        return candidates[-1]
+    current = versions_dir / "Current"
+    if current.is_dir():
+        return current
+    return None
+
+
+def mac_required_files(out: Path, recorded: dict | None = None) -> tuple[str, ...]:
+    fw_dir = mac_framework_version_dir(out, recorded)
+    if fw_dir is None:
+        raise RuntimeError(f"missing macOS framework version directory under {out / MAC_APP_NAME}")
+    fw_rel = fw_dir.relative_to(out).as_posix()
+    res_rel = f"{fw_rel}/Resources"
+    v8_candidates = (
+        f"{res_rel}/v8_context_snapshot.arm64.bin",
+        f"{res_rel}/v8_context_snapshot.x86_64.bin",
+        f"{res_rel}/v8_context_snapshot.bin",
+    )
+    selected_v8 = None
+    for candidate in v8_candidates:
+        if recorded and candidate in recorded:
+            selected_v8 = candidate
+            break
+    if selected_v8 is None:
+        for candidate in v8_candidates:
+            if (out / candidate).is_file():
+                selected_v8 = candidate
+                break
+    if selected_v8 is None:
+        selected_v8 = v8_candidates[0]
+    files = [
+        f"{MAC_APP_NAME}/Contents/MacOS/Chromium",
+        f"{fw_rel}/Chromium Framework",
+        f"{fw_rel}/Helpers/chrome_crashpad_handler",
+        f"{fw_rel}/Helpers/Chromium Helper (Renderer).app/Contents/MacOS/Chromium Helper (Renderer)",
+        f"{res_rel}/resources.pak",
+        f"{res_rel}/icudtl.dat",
+        selected_v8,
+    ]
+    separate_renderer = f"{fw_rel}/Libraries/libchrome_renderer.dylib"
+    if (recorded and separate_renderer in recorded) or (out / separate_renderer).is_file():
+        files.append(separate_renderer)
+    return tuple(files)
+
+
+def is_macos_output(out: Path, recorded: dict | None = None) -> bool:
+    if recorded:
+        return any(name.startswith(f"{MAC_APP_NAME}/") for name in recorded)
+    return (out / MAC_APP_NAME).is_dir() and not (out / "chrome.exe").is_file()
+
+
+def required_files(out: Path, recorded: dict | None = None) -> tuple[str, ...]:
+    if is_macos_output(out, recorded):
+        return mac_required_files(out, recorded)
+    # Chromium 160 splits the renderer into its own DLL on Windows. Older
+    # monolithic builds have neither the file nor a manifest entry for it.
+    renderer = "chrome_renderer.dll"
+    if renderer in (recorded or {}) or (out / renderer).is_file():
+        return (*REQUIRED_FILES, renderer)
+    return REQUIRED_FILES
+
 
 def digest(path: Path) -> str:
     value = hashlib.sha256()
@@ -61,7 +145,8 @@ def git_revision(root: Path) -> str | None:
 def collect(root: Path, out: Path) -> dict:
     files = {}
     missing = []
-    for name in REQUIRED_FILES:
+    mac_bundle = is_macos_output(out)
+    for name in required_files(out):
         path = out / name
         if not path.is_file():
             missing.append(name)
@@ -83,8 +168,9 @@ def collect(root: Path, out: Path) -> dict:
     if not revision or not fingerprint:
         raise RuntimeError("cannot determine Chromium source revision and fingerprint")
 
-    return {
+    payload = {
         "schema": SCHEMA,
+        "platform": "macos" if mac_bundle else "windows",
         "root": str(root.resolve()),
         "out": str(out.resolve()),
         "target": "chrome",
@@ -94,14 +180,23 @@ def collect(root: Path, out: Path) -> dict:
         "created_utc": datetime.now(timezone.utc).isoformat(),
         "files": files,
     }
+    return payload
 
 
 def write_manifest(root: Path, out: Path) -> None:
     manifest = out / "byod-build-manifest.json"
     payload = collect(root, out)
+    content = json.dumps(payload, indent=2) + "\n"
     temporary = manifest.with_suffix(".json.tmp")
-    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    temporary.write_text(content, encoding="utf-8")
     temporary.replace(manifest)
+    if is_macos_output(out, payload["files"]):
+        fw_dir = mac_framework_version_dir(out, payload["files"])
+        if fw_dir and (fw_dir / "Resources").is_dir():
+            bundle_copy = fw_dir / "Resources" / "byod-build-manifest.json"
+            bundle_tmp = bundle_copy.with_suffix(".json.tmp")
+            bundle_tmp.write_text(content, encoding="utf-8")
+            bundle_tmp.replace(bundle_copy)
     print(f"Wrote {manifest}")
 
 
@@ -136,7 +231,7 @@ def verify_manifest(root: Path, out: Path) -> None:
 
     failures = []
     recorded = payload.get("files", {})
-    for name in REQUIRED_FILES:
+    for name in required_files(out, recorded):
         path = out / name
         expected = recorded.get(name, {}).get("sha256")
         if not path.is_file():

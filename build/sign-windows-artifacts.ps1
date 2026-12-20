@@ -41,8 +41,15 @@ try {
             throw "Refusing to replace an invalid signature: $($file.FullName): $($existing.Status)"
         }
         Write-Output "SIGNING: $($file.FullName)"
-        & $SignTool sign /v /fd SHA256 /tr 'http://timestamp.acs.microsoft.com' /td SHA256 `
-            /d 'BYOD Browser' /dlib $Dlib /dmdf $Metadata $file.FullName
+        for ($attempt = 1; $attempt -le 3; $attempt++) {
+            & $SignTool sign /v /fd SHA256 /tr 'http://timestamp.acs.microsoft.com' /td SHA256 `
+                /d 'BYOD Browser' /dlib $Dlib /dmdf $Metadata $file.FullName
+            if ($LASTEXITCODE -eq 0 -or $attempt -eq 3) { break }
+            # A timestamp outage can interrupt an otherwise valid batch.
+            # Retry only when SignTool left the input completely unsigned.
+            if ((Get-AuthenticodeSignature -LiteralPath $file.FullName).Status -ne 'NotSigned') { break }
+            Start-Sleep -Seconds (5 * $attempt)
+        }
         if ($LASTEXITCODE -ne 0) { throw "SignTool sign failed ($LASTEXITCODE): $($file.FullName)" }
         & $SignTool verify /pa /all /v /tw $file.FullName
         if ($LASTEXITCODE -ne 0) { throw "SignTool verify failed ($LASTEXITCODE): $($file.FullName)" }

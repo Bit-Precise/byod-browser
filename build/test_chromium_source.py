@@ -15,6 +15,18 @@ verify = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(verify)
 
 
+def patch_files(patch_text: str) -> list[str]:
+    files = []
+    for line in patch_text.splitlines():
+        if line.startswith("diff --git a/"):
+            # "diff --git a/<path> b/<path>" works for both text and GIT binary patches.
+            rest = line[len("diff --git a/"):]
+            mid = (len(rest) - 3) // 2
+            if rest[mid:mid + 3] == " b/" and rest[:mid] == rest[mid + 3:]:
+                files.append(rest[:mid])
+    return files
+
+
 class SourceInputsTests(unittest.TestCase):
     def test_netlog_default_matches_pinned_service_manifest(self):
         module = importlib.util.spec_from_file_location(
@@ -27,7 +39,7 @@ class SourceInputsTests(unittest.TestCase):
     def test_pinned_patch_covers_the_snapshot(self):
         snapshot = verify.verify_inputs()
         patch = (verify.TOOLS / snapshot["patch"]).read_text(encoding="utf-8")
-        files = [line[6:] for line in patch.splitlines() if line.startswith("+++ b/")]
+        files = patch_files(patch)
         self.assertCountEqual(files, snapshot["affected_files_sha256"])
 
     def test_macos_pinned_patches_cover_the_macos_snapshot(self):
@@ -35,7 +47,7 @@ class SourceInputsTests(unittest.TestCase):
         files = set()
         for rel in snapshot["patches"]:
             patch = (verify.TOOLS / rel).read_text(encoding="utf-8")
-            files.update(line[6:] for line in patch.splitlines() if line.startswith("+++ b/"))
+            files.update(patch_files(patch))
         self.assertEqual(files, set(snapshot["affected_files_sha256"]))
 
 

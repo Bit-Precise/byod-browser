@@ -1,17 +1,17 @@
 {
-  "created_utc": "2026-12-20T01:26:31.620447+00:00",
+  "created_utc": "2026-12-20T04:01:58.235362+00:00",
   "platform": "macos",
   "version": "160.0.8195.45",
   "upstream_commit": "c939902b6dafdbe4085a31c5703569f2efd56588",
-  "base_source_tree": "a4413c776ff07d4fca39dd76b7952bb5b5ad3e0e",
+  "base_source_tree": "000f4da1e7e315ba4a01c6cb650457fdb7fc95d6",
   "source_branch": "byod/160-macos",
   "patches": [
     "patches/chromium-160/1600-byod.patch",
     "patches/chromium-160/1601-macos-port.patch"
   ],
   "patches_sha256": [
-    "b8b2ad20e1a6266064d70aa751ba8c1bfd7f9594d6c60a677bc0bf879318cc4f",
-    "a455dd9a6089e9eb0f889950f0ff52506f61046c23686c9fcf10cde97d998ee8"
+    "400c3c08ef3c67385c1556b08f22518c10985acd558d5c8ba3c1fbb7b5f682fe",
+    "e39f01af9f3ef278842a7809578a08422284925bcdebfb49ed1ca13df9889743"
   ],
   "args": "build/chromium-160-macos-args.gn",
   "args_sha256": "e9d78f57ccf95a058f2a8ac19b1e69942013261e0037ce45567155577c47ac84",
@@ -24,6 +24,10 @@
     "chrome/app/chrome_crash_reporter_client_mac.mm": "d3d986b3f04ca4aba17847ca01921b1534b966f75b9e35da4b216ca7b713c753",
     "chrome/app/chrome_crash_reporter_client_win.cc": "f395a0cae07d34371b34290f2ebf3f31dd8d1842bfa626c6fe92ed8af43f2af9",
     "chrome/app/shared_settings_strings.grdp": "a170a2b381005d9678108850ffde8a1927f604b0ec78eb46a9e22dd112e94c4f",
+    "chrome/app/theme/chromium/win/app_list.ico": "14cadbe436162b811a9ca685c4da3d21da888e3afd82b5f4560be6c49d061140",
+    "chrome/app/theme/chromium/win/chromium.ico": "14cadbe436162b811a9ca685c4da3d21da888e3afd82b5f4560be6c49d061140",
+    "chrome/app/theme/chromium/win/tiles/Logo.png": "64c0181407da85a8b9f6a4700fde0397945042e65c4125b85b541bc4a1b53e03",
+    "chrome/app/theme/chromium/win/tiles/SmallLogo.png": "ee68c77a04ce8cb0f4361e371e7ac811d15f9af870a1157af368856acff9eb0f",
     "chrome/browser/BUILD.gn": "97ca699faaff7c929262c42b29434c22d960843ccd70df93bf09a2f73fe882aa",
     "chrome/browser/autocomplete/chrome_autocomplete_scheme_classifier_unittest.cc": "29492c851a043e2235cb9c7fef72c299c42a15456703453bb315785c843ed0e3",
     "chrome/browser/chrome_content_browser_client.cc": "552111b31b221fb9cad8ed686365e834a501d39c3b012f53654d81cf48fea1a1",
@@ -91,6 +95,7 @@
     "chrome/browser/prefs/chrome_command_line_pref_store.cc": "a4dd35253cd415de1f78a06ecbd8777dcf2c94a5c73a87f274e7df1548ab9c31",
     "chrome/browser/profiles/chrome_browser_main_extra_parts_profiles.cc": "02d66c466fe1edc9176936b676143bec2eaf4c2e0184cb11cac06eb433031d4f",
     "chrome/browser/profiles/profile_io_data.cc": "4b065df085e04f8eb2ed093e424878626da455c55f1a0186d9625d1b787da84e",
+    "chrome/browser/profiles/profile_shortcut_manager_win.cc": "5d857fccad2251a07ed5242ba51232ea73c02e525012f746162db8e71a6cb475",
     "chrome/browser/renderer_context_menu/render_view_context_menu.cc": "63e867f7fba9cbc610adc5aef7d2424e89d9c2f0da625dfbfc166b235f8fd5c5",
     "chrome/browser/resources/BUILD.gn": "920c9c06b7dfb4fac85b51a35d33f2820be19d709b79bdbf45eb26f18bb36805",
     "chrome/browser/resources/grips/BUILD.gn": "f51ceb9465d6bea6e9616bd0691845dba4df86f39eaa4e408db3053277c506ed",
@@ -147,8 +152,8 @@
     "chrome/browser/ui/webui/downloads/downloads_dom_handler.cc": "5b401ace729e7576ebc2de758da7c3676a16c3fdd9db8f3e3109d33e3c547cce",
     "chrome/browser/ui/webui/feedback/report_unsafe_site/BUILD.gn": "6e9cb6c3608427b52a8aad081f052e8dc41b348ae6132e57af093ec967afc4b2",
     "chrome/browser/ui/webui/feedback/report_unsafe_site/report_unsafe_site_handler.cc": "5bfe52f394506b0765cebc769a621eff30e14a8716b4f554060dfa6690b40ec8",
-    "chrome/browser/ui/webui/grips/BUILD.gn": "559bb609182d5d4a85dbd002086bc01685288d39669e361436ecbc93946da8cc",
-    "chrome/browser/ui/webui/grips/grips_ui.cc": "ffae10c02d11d51e47846ed089ae4923f836cf327640127adae6df2d4bada22a",
+    "chrome/browser/ui/webui/grips/BUILD.gn": "1a7580b82db3d4faa567c4ef10faf13cccedc4121571c15f65b369ef26a751cc",
+    "chrome/browser/ui/webui/grips/grips_ui.cc": "d506cb4e3b393d4a436a1cc91aabaf5a27b9ce2d85100c9507a31972de0ab412",
     "chrome/browser/ui/webui/grips/grips_ui.h": "cd9deb76720419da2eb5fbee15677254b2fcf32c3fa1ecd45294134e246e9e81",
     "chrome/browser/ui/webui/grips/grips_ui_browsertest.cc": "37aa0733375ef96b8e8388dfbaf99a120028fc3cffd26c22cfee5b622e4a546c",
     "chrome/browser/ui/webui/grips/grips_url_handler.cc": "32253b1e6cdb0130948e1779e00f8df683a86314112ca3b4c3d4289b27cce6e3",
@@ -277,7 +282,7 @@
     "services/network/public/mojom/network_context.mojom": "d84afd003238b86b5b8fad57f285a77b4589b06edc55486b60347148c5a2e111",
     "tools/gritsettings/resource_ids.spec": "038867b6cf7062aa81f397c3bbadcc75acc78b23d07a014e8bfdce863665ca28"
   },
-  "source_tree": "5bd3e062a14641ae4e269ebc00319824ead7bedf",
+  "source_tree": "2272c2e3598b6a19a33981c3b65ae74cd4ba3ba6",
   "subrepo_patches": {
     "third_party/angle": {
       "patch": "patches/chromium-160/1602-angle-metal-runtime-shaders.patch",

@@ -61,6 +61,30 @@ internal static class Browser
         if (IsOurLink(link, root)) File.Delete(link);
     }
 
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern void SHChangeNotify(int eventId, int flags, IntPtr item1, IntPtr item2);
+
+    [DllImport("shell32.dll", CharSet = CharSet.Unicode)]
+    static extern void SHChangeNotify(int eventId, int flags, string item1, IntPtr item2);
+
+    internal static void RefreshShellIcons(params string[] updatedPaths)
+    {
+        try {
+            // SHCNE_ASSOCCHANGED (0x08000000), SHCNF_IDLIST (0x0000) flushes Explorer's icon cache.
+            SHChangeNotify(0x08000000, 0x0000, IntPtr.Zero, IntPtr.Zero);
+            if (updatedPaths != null) {
+                foreach (string path in updatedPaths) {
+                    if (!String.IsNullOrEmpty(path) && File.Exists(path)) {
+                        // SHCNE_UPDATEITEM (0x00002000), SHCNF_PATHW (0x0005) updates Win11 Start/taskbar/desktop items.
+                        SHChangeNotify(0x00002000, 0x0005, path, IntPtr.Zero);
+                    }
+                }
+            }
+        } catch {
+            // Best-effort shell cache notification; never fail installation or uninstallation.
+        }
+    }
+
     // Both inventories come from the running binary, never from a previous
     // installation. Leave profiles, other files and non-empty directories alone.
     internal static void RemoveFiles(string root, IEnumerable<string> inventory)

@@ -126,10 +126,17 @@ Windows 临时目录测试覆盖首次安装、按路径关闭测试进程、取
 同版本重装、快捷方式和卸载文件清单。已校验 268 个安装文件并启动浏览器验证 UA。
 测试跳过了真实桌面快捷方式和 Windows 卸载注册表写入。
 
+## Windows 正式签名安装包（自定义图标 + 窗口/全屏审计版）
+
+2026-12-20 基于 Git tree `000f4da1e7e315ba4a01c6cb650457fdb7fc95d6`（258 个改动文件 SHA-256 全部校验通过）增量编译并完成 Azure Artifact Signing 代码签名与时间戳验证：
+
+- **Windows 自定义图标与磁贴**：替换 `chrome/app/theme/chromium/win/chromium.ico`、`app_list.ico`（9 档 32-bit DIB+PNG 帧）、开始菜单磁贴 `tiles/Logo.png`、`SmallLogo.png`，自增 `kCurrentProfileIconVersion = 12`，并在安装/卸载时刷新 Explorer 图标缓存。
+- **签名安装包与校验和**：`BYOD-Browser-Setup-160.0.8195.45-windows-x64.exe`（`Bit Precise, LLC` 签名 + RFC3161 时间戳），SHA-256 为 `b249d0782a27d6d0d002d5c6b45c76dc7df4aa42a2791ed18baa22ba8ddb30db`。
+
 ## macOS Apple Silicon (`arm64`) 构建与 DMG 安装包
 
 2026-12-20 基于同一官方提交 `c939902b6dafdbe4085a31c5703569f2efd56588` 完成 macOS `arm64` 移植、编译、原生回归验证与 `.dmg` 打包（详见 [macOS 构建与打包流程](../../docs/chromium-macos-build-workflow.md)）：
 
-- **源码树与补丁**：重放 `1600-byod.patch` + `1601-macos-port.patch` 得到 Git tree `5bd3e062a14641ae4e269ebc00319824ead7bedf`（共校验 258 个改动文件 SHA-256，包含 macOS IOKit 设备上下文采集与 `"BYOD Browser Safe Storage"` 钥匙串隔离）；在未安装独立 `MetalToolchain` 的 Xcode 27 环境下对 `third_party/angle` 叠加 `1602-angle-metal-runtime-shaders.patch` 启用运行时 Metal 着色器编译。
-- **签名公证产物与校验和**：`dist/BYOD-Browser-160.0.8195.45-macos-arm64.dmg`（由 `Developer ID Application: Bit Precise, LLC (G8Z6AQG2D6)` 签名并通过 Apple Notary 公证及 Stapling），SHA-256 为 `072e65781dfd0fc41d5d35d447f54d36f26a803099d2087593912e0f74fbfc55`。
-- **验证覆盖**：6 项 `net_unittests`、UA 冒烟测试、Google-free 本地 UI 与 NetLog 拦截审计、原生 VLESS over XHTTP（HTTP/1.1 与 HTTP/2.0 各 12 并发 2,949,120 字节回显及内层不受信任证书拒绝）、28 条页面级导航审计与诊断隐私校验、`--byod-disable-diagnostics` 与无痕模式零诊断请求、以及 macOS 本地 Crashpad minidump 捕获与重启后单次 `previous_crash` 恢复上报全部通过。
+- **源码树与补丁**：重放 `1600-byod.patch` + `1601-macos-port.patch` 得到 Git tree `2272c2e3598b6a19a33981c3b65ae74cd4ba3ba6`（共校验 263 个改动文件 SHA-256，包含 macOS IOKit 设备上下文采集、`"BYOD Browser Safe Storage"` 钥匙串隔离以及双端非打断式窗口焦点/可见性/全屏进出审计采集）；在未安装独立 `MetalToolchain` 的 Xcode 27 环境下对 `third_party/angle` 叠加 `1602-angle-metal-runtime-shaders.patch` 启用运行时 Metal 着色器编译。
+- **签名公证产物与校验和**：`dist/BYOD-Browser-160.0.8195.45-macos-arm64.dmg`（由 `Developer ID Application: Bit Precise, LLC (G8Z6AQG2D6)` 签名并通过 Apple Notary 公证及 Stapling），SHA-256 为 `21d382c12e534acc53f9ec21b46a71d9d0ebd7ad365b35e950e1f26742d6b2b9`。
+- **验证覆盖**：6 项 `net_unittests`、UA 冒烟测试、Google-free 本地 UI 与 NetLog 拦截审计、原生 VLESS over XHTTP（HTTP/1.1 与 HTTP/2.0 各 12 并发 2,949,120 字节回显及内层不受信任证书拒绝）、34 条页面级导航及非打断式窗口/可见性/全屏审计与诊断隐私校验、`--byod-disable-diagnostics` 与无痕模式零诊断请求、以及 macOS 本地 Crashpad minidump 捕获与重启后单次 `previous_crash` 恢复上报全部通过。

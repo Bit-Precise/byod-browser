@@ -63,9 +63,14 @@ RUNTIME_DIRECTORIES = (
 # extensions. Symbols, import libraries, test executables, and *.info files
 # are intentionally excluded.
 RUNTIME_SUFFIXES = {".dll", ".pak", ".bin", ".dat", ".manifest"}
+VISUAL_ELEMENTS_FILES = (
+    "chrome.VisualElementsManifest.xml",
+    "Logo.png",
+    "SmallLogo.png",
+)
 RUNTIME_FILES = {
     "chrome.exe",
-    "chrome.VisualElementsManifest.xml",
+    *VISUAL_ELEMENTS_FILES,
     "byod-build-manifest.json",
     "snapshot_blob.bin",
     "v8_build_config.json",
@@ -169,6 +174,9 @@ def declared_runtime_files(out: Path, dependencies: Path) -> list[Path]:
     layout supported below; never copy gen/, obj/, or files outside out/.
     """
     names = {"byod-build-manifest.json"}
+    for name in VISUAL_ELEMENTS_FILES:
+        if (out / name).is_file():
+            names.add(name)
     for line in dependencies.read_text(encoding="utf-8-sig").splitlines():
         if not line.strip():
             continue
@@ -410,7 +418,7 @@ def main() -> int:
             checksum = sha256(candidate)
             candidate.replace(output)
         Path(str(output) + ".sha256").write_text(
-            f"{checksum}  {output.name}\n", encoding="utf-8")
+            f"{checksum}  {output.name}\n", encoding="utf-8", newline="\n")
         print(f"SETUP={output}")
         print(f"SIZE={output.stat().st_size}")
         print(f"SHA256={checksum}")

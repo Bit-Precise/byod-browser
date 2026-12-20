@@ -73,17 +73,17 @@ internal sealed class Install
         undo.Push(() => File.Move(backup, path));
     }
 
-    void Shortcut(Environment.SpecialFolder folder, bool create)
+    string Shortcut(Environment.SpecialFolder folder, bool create)
     {
         string directory = isolated ? Path.Combine(Path.GetDirectoryName(root), folder.ToString()) :
                                       Environment.GetFolderPath(folder);
         string link = Browser.Link(directory);
         if (File.Exists(link) && !Browser.IsOurLink(link, root)) {
             if (create) throw new IOException("已有同名快捷方式指向其他程序。\n" + link);
-            return;
+            return null;
         }
         Backup(link);
-        if (!create) return;
+        if (!create) return null;
         Directory.CreateDirectory(directory);
         undo.Push(() => File.Delete(link));
         dynamic shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell", true));
@@ -94,6 +94,7 @@ internal sealed class Install
         shortcut.IconLocation = shortcut.TargetPath + ",0";
         shortcut.Description = Browser.Name;
         shortcut.Save();
+        return link;
     }
 
     void Register()
@@ -209,13 +210,14 @@ internal sealed class Install
                 Backup(Path.Combine(root, legacy));
             Phase = SetupDiagnostics.Phase.shortcuts;
             report(98, "");
-            Shortcut(Environment.SpecialFolder.CommonPrograms, true);
-            Shortcut(Environment.SpecialFolder.CommonDesktopDirectory, desktop);
+            string menuLink = Shortcut(Environment.SpecialFolder.CommonPrograms, true);
+            string desktopLink = Shortcut(Environment.SpecialFolder.CommonDesktopDirectory, desktop);
             if (!isolated) Register();
             undo.Clear();
             foreach (var path in backups) {
                 try { File.Delete(path); } catch (IOException) {} catch (UnauthorizedAccessException) {}
             }
+            if (!isolated) Browser.RefreshShellIcons(Path.Combine(root, "chrome.exe"), menuLink, desktopLink);
         } catch (Exception error) {
             var failures = new List<string>();
             while (undo.Count > 0) {

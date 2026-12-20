@@ -37,6 +37,7 @@ internal static class Uninstall
                 Browser.RemoveLink(Environment.SpecialFolder.CommonDesktopDirectory, root);
                 Browser.RemoveLink(Environment.SpecialFolder.CommonPrograms, root);
                 Registry.LocalMachine.DeleteSubKey(Browser.UninstallKey, false);
+                Browser.RefreshShellIcons();
                 // An executable cannot unlink its own image on Windows. Move
                 // the small helper to the user's temporary files if possible.
                 try { File.Move(self, Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".tmp")); }

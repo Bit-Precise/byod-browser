@@ -158,6 +158,39 @@ try {
     await navigate(direct+'/direct');
     await navigate(source+'/cache-page');
     await eventMatching(e=>e.audit.url===source+'/cache-page' && e.audit.route==='none' && ['cache','back_forward_cache'].includes(e.audit.route_reason));
+    // Non-disruptive window focus, visibility, and fullscreen audit observations:
+    // switching tabs or leaving fullscreen records events without suspending or navigating away!
+    if (!process.argv.includes('--skip-window-audit')) {
+      const bgTab = await call('Target.createTarget', {url: 'about:blank', background: false});
+      await eventMatching(e => e.type === 'window_visibility' && e.audit.reason === 'hidden' && e.audit.url === source + '/cache-page');
+      await call('Target.closeTarget', {targetId: bgTab.targetId});
+      await eventMatching(e => e.type === 'window_visibility' && e.audit.reason === 'visible' && e.audit.url === source + '/cache-page');
+      assert.equal(await evaluate('location.href'), source + '/cache-page', 'exam tab was disrupted by backgrounding');
+      const secWin = await call('Target.createTarget', {url: 'about:blank', newWindow: true, background: false});
+      await eventMatching(e => e.type === 'window_blur' && e.audit.reason === 'deactivated');
+      await call('Target.closeTarget', {targetId: secWin.targetId});
+      await call('Page.bringToFront');
+      await eventMatching(e => e.type === 'window_focus' && e.audit.reason === 'activated');
+      const info = await (await fetch(cdp + '/json/version')).json();
+      const bws = new WebSocket(info.webSocketDebuggerUrl);
+      await new Promise((resolve, reject) => { bws.addEventListener('open', resolve, {once: true}); bws.addEventListener('error', reject, {once: true}); });
+      const bcall = (method, params = {}) => new Promise((resolve, reject) => {
+        const bid = Math.floor(Math.random() * 1e9);
+        const onMsg = ev => { const msg = JSON.parse(ev.data); if (msg.id === bid) { bws.removeEventListener('message', onMsg); msg.error ? reject(Error(JSON.stringify(msg.error))) : resolve(msg.result); } };
+        bws.addEventListener('message', onMsg);
+        bws.send(JSON.stringify({id: bid, method, params}));
+      });
+      try {
+        const {windowId} = await bcall('Browser.getWindowForTarget', {targetId: target.id});
+        await bcall('Browser.setWindowBounds', {windowId, bounds: {windowState: 'fullscreen'}});
+        await eventMatching(e => e.type === 'fullscreen_entered' && e.audit.reason === 'entered');
+        await bcall('Browser.setWindowBounds', {windowId, bounds: {windowState: 'normal'}});
+        await eventMatching(e => e.type === 'fullscreen_exited' && e.audit.reason === 'exited');
+      } finally {
+        bws.close();
+      }
+      assert.equal(await evaluate('location.href'), source + '/cache-page', 'exam tab was disrupted by fullscreen transition');
+    }
     if (enabled || disabled) {
       for (let i = 0; i < 3; ++i)
         await navigate('https://blocked-by-policy.invalid/?token=secret');

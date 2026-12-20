@@ -75,15 +75,23 @@ class SigningTests(unittest.TestCase):
         stale = self.out / "MEIPreload"
         stale.mkdir()
         (stale / "old.pb").write_bytes(b"old component")
+        for tile in ("chrome.VisualElementsManifest.xml", "Logo.png", "SmallLogo.png"):
+            (self.out / tile).write_bytes(tile.encode())
         locale = self.out / "locales/en-US.pak"
         locale.parent.mkdir()
         locale.write_bytes(b"new locale")
         (locale.parent / "old-locale.pak").write_bytes(b"stale locale")
         deps = self.root / "runtime.txt"
-        deps.write_text("\n".join(installer.REQUIRED_FILES) + "\nlocales/en-US.pak\n")
+        deps.write_text("\n".join([
+            *installer.REQUIRED_FILES,
+            "locales/en-US.pak",
+        ]) + "\n")
         stage = self.root / "filtered-stage"
         installer.copy_runtime(self.out, stage, deps)
         self.assertTrue((stage / "chrome.exe").is_file())
+        self.assertTrue((stage / "chrome.VisualElementsManifest.xml").is_file())
+        self.assertTrue((stage / "Logo.png").is_file())
+        self.assertTrue((stage / "SmallLogo.png").is_file())
         self.assertEqual((stage / "locales/en-US.pak").read_bytes(), b"new locale")
         self.assertFalse((stage / "extra.dll").exists())
         self.assertFalse((stage / "MEIPreload").exists())

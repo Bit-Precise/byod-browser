@@ -21,8 +21,17 @@ are retained; origins must not put secret credentials in path components.
   HTTP status and net error when available.
 - `page_redirect`: sanitized source and destination, with the redirect hop's
   response metadata (not a guess based on the final domain).
-- `exam_left`: background, tab closed, renderer exit, deadline, control-page
-  return, policy clear, or replacement by another exam session.
+- `window_blur` / `window_focus`: non-disruptive window activation observations
+  (`reason` = `deactivated` / `activated`) when the exam browser window loses
+  or regains OS/app focus without suspending or navigating away from the exam.
+- `window_visibility`: non-disruptive WebContents visibility observations
+  (`reason` = `occluded` / `hidden` / `visible`) when the exam tab is occluded,
+  minimized/tab-switched, or shown again.
+- `fullscreen_entered` / `fullscreen_exited`: non-disruptive browser window
+  fullscreen state transitions (`reason` = `entered` / `exited`) observed on
+  both Windows and macOS.
+- `exam_left`: tab closed, renderer exit, deadline, control-page return, policy
+  clear, or replacement by another exam session.
 
 Route comes from the actual navigation response proxy chain. Chromium 160
 uses `byod-xhttp.invalid:443` as an internal marker because Chromium now

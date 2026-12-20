@@ -142,11 +142,11 @@ index e332a40c6fc5e282e5ed74ea3e07d0e444e93ff0..0527da41f8eec5678d5b3e7a1a9e067e
    }
  } else {
 diff --git a/chrome/browser/ui/webui/grips/BUILD.gn b/chrome/browser/ui/webui/grips/BUILD.gn
-index 6a31b333d6cddea26c73281013e7592819e29ee9..5840f3b95fe1102fb96f9ed0e2c93e17efc45e29 100644
+index 791f27a75924800aeb1d7ed3705be50cb86e857a..ffcef7884c00d6afe07f017b16d9e227c8ed9d90 100644
 --- a/chrome/browser/ui/webui/grips/BUILD.gn
 +++ b/chrome/browser/ui/webui/grips/BUILD.gn
-@@ -23,12 +23,20 @@ source_set("grips") {
-     "//chrome/browser/ui/browser_window",
+@@ -24,12 +24,20 @@ source_set("grips") {
+     "//chrome/browser/ui/exclusive_access",
      "//chrome/browser/ui/fullscreen",
      "//chrome/common",
 +    "//chrome/common:version_header",
@@ -167,10 +167,10 @@ index 6a31b333d6cddea26c73281013e7592819e29ee9..5840f3b95fe1102fb96f9ed0e2c93e17
  
  if (!is_android) {
 diff --git a/chrome/browser/ui/webui/grips/grips_ui.cc b/chrome/browser/ui/webui/grips/grips_ui.cc
-index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79c36e7aa3 100644
+index d6e675791871e4d7aba7ee045ddc0d2abff392b8..c2a8646188881355c6dcc6a653664be3c352bbfe 100644
 --- a/chrome/browser/ui/webui/grips/grips_ui.cc
 +++ b/chrome/browser/ui/webui/grips/grips_ui.cc
-@@ -23,11 +23,13 @@
+@@ -24,11 +24,13 @@
  #include "base/json/json_writer.h"
  #include "base/no_destructor.h"
  #include "base/path_service.h"
@@ -184,7 +184,7 @@ index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79
  #include "chrome/common/chrome_version.h"
  #include "mojo/public/cpp/bindings/receiver.h"
  #include "base/memory/ref_counted.h"
-@@ -82,6 +84,18 @@
+@@ -85,6 +87,18 @@
  #include "base/system/sys_info.h"
  #include "base/win/registry.h"
  #include "base/win/windows_version.h"
@@ -203,7 +203,7 @@ index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79
  #endif
  
  namespace {
-@@ -212,50 +226,195 @@ base::DictValue WindowsDevice() {
+@@ -215,50 +229,195 @@ base::DictValue WindowsDevice() {
    device.Set("fingerprint", DeviceDigest());
    return device;
  }
@@ -434,7 +434,7 @@ index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79
    }
    return 0;
  }
-@@ -266,16 +425,25 @@ DiagnosticBuild PrepareDiagnosticBuild(base::FilePath marker,
+@@ -269,16 +428,25 @@ DiagnosticBuild PrepareDiagnosticBuild(base::FilePath marker,
                                         std::string attempt,
                                         int deadline) {
    DiagnosticBuild result;
@@ -464,7 +464,7 @@ index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79
    if (marker.empty() || result.id.empty())
      return result;
    const int now = static_cast<int>(base::Time::Now().ToTimeT());
-@@ -952,16 +1120,24 @@ class GripsExamNetworkMessageHandler : public content::WebUIMessageHandler {
+@@ -955,16 +1123,24 @@ class GripsExamNetworkMessageHandler : public content::WebUIMessageHandler {
    }
  
    static std::string ReadInstallation() {
@@ -498,7 +498,7 @@ index f27a2f1e6182626903a509514a1f992841f834b6..7c5a06ca8a044a5c80d8026ee73b2b79
    }
  
    struct Capability {
-@@ -975,6 +1151,9 @@ class GripsExamNetworkMessageHandler : public content::WebUIMessageHandler {
+@@ -978,6 +1154,9 @@ class GripsExamNetworkMessageHandler : public content::WebUIMessageHandler {
  #if BUILDFLAG(IS_WIN)
      if (include_device)
        result.device = WindowsDevice();
